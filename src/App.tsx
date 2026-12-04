@@ -455,7 +455,7 @@ export function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
       {/* Top Bar Contract: 3 zones, single row */}
-      <header className="sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-xs border-b border-[#E7E2D8]">
+      <header className="sticky top-0 z-40 bg-[#FBF9F5]/95 backdrop-blur-xs border-b border-[#E7E2D8]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Brand wordmark */}
           <div className="flex items-center gap-3 shrink-0">
@@ -679,18 +679,22 @@ export function App() {
         {mobileSidebarOpen && (
           <div
             onClick={() => setMobileSidebarOpen(false)}
-            className="fixed inset-0 z-20 bg-[#1C1917]/30 lg:hidden"
+            className="fixed inset-0 z-30 bg-[#1C1917]/30 lg:hidden"
           />
         )}
 
         {/* Book Index Sidebar */}
         <aside
           aria-label="Книги Грецького Нового Завіту"
-          className={`fixed lg:sticky top-16 left-0 z-20 h-[calc(100vh-4rem)] w-72 shrink-0 bg-[#F7F4EE] lg:bg-transparent border-r border-[#E7E2D8] overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${
+          className={`fixed lg:sticky top-16 left-0 z-30 lg:z-10 h-[calc(100dvh-4rem)] ${
+            studyPanelOpen
+              ? 'lg:h-[calc(100dvh-22.75rem)]'
+              : 'lg:h-[calc(100dvh-6.75rem)]'
+          } w-72 shrink-0 bg-[#F7F4EE] lg:bg-transparent border-r border-[#E7E2D8] overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${
             mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
-          <div className="p-5 sm:p-6">
+          <div className="p-5 sm:p-6 pb-16 lg:pb-8">
             <div className="space-y-6">
               {CORPUS_SECTIONS.map((section) => {
                 const sectionBooks = BOOKS.filter((b) => b.section === section);
