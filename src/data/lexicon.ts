@@ -33,10 +33,14 @@ let rmacPromise: Promise<Record<string, string>> | null = null;
 const bookTokensCache = new Map<string, BookTokensMap>();
 const bookTokensPromises = new Map<string, Promise<BookTokensMap>>();
 
+const BASE_URL = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
+
 export async function loadStrongsDictionary(): Promise<Record<string, StrongsEntry>> {
   if (strongsCache) return strongsCache;
   if (!strongsPromise) {
-    strongsPromise = fetch('/data/strongs-uk.json')
+    strongsPromise = fetch(`${BASE_URL}data/strongs-uk.json`)
       .then((res) => {
         if (!res.ok) throw new Error('Failed to load Strongs dictionary');
         return res.json();
@@ -52,7 +56,7 @@ export async function loadStrongsDictionary(): Promise<Record<string, StrongsEnt
 export async function loadRmacDictionary(): Promise<Record<string, string>> {
   if (rmacCache) return rmacCache;
   if (!rmacPromise) {
-    rmacPromise = fetch('/data/rmac-uk.json')
+    rmacPromise = fetch(`${BASE_URL}data/rmac-uk.json`)
       .then((res) => {
         if (!res.ok) throw new Error('Failed to load RMAC parsing dictionary');
         return res.json();
@@ -72,7 +76,7 @@ export async function loadBookTokens(slug: string): Promise<BookTokensMap> {
   const existing = bookTokensPromises.get(slug);
   if (existing) return existing;
 
-  const promise = fetch(`/data/books/${slug}.json`)
+  const promise = fetch(`${BASE_URL}data/books/${slug}.json`)
     .then((res) => {
       if (!res.ok) throw new Error(`Failed to load book tokens for ${slug}`);
       return res.json();
