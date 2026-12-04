@@ -32,10 +32,6 @@ export function usePWAInstall() {
       (window.navigator as unknown as { standalone?: boolean }).standalone === true
     );
   });
-  const [isIOS, setIsIOS] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
-  });
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(display-mode: standalone)');
@@ -46,9 +42,6 @@ export function usePWAInstall() {
       setIsInstalled(standalone);
     };
     checkStandalone();
-
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    setIsIOS(/iphone|ipad|ipod/.test(userAgent));
 
     const handlePromptChange = (prompt: BeforeInstallPromptEvent | null) => {
       setDeferredPrompt(prompt);
@@ -71,24 +64,23 @@ export function usePWAInstall() {
     };
   }, []);
 
-  const install = async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
+  const install = async (): Promise<boolean> => {
     const activePrompt = deferredPrompt ?? savedPrompt;
-    if (!activePrompt) return 'unavailable';
+    if (!activePrompt) return false;
     await activePrompt.prompt();
     const { outcome } = await activePrompt.userChoice;
+    savedPrompt = null;
+    setDeferredPrompt(null);
     if (outcome === 'accepted') {
       setIsInstalled(true);
-      savedPrompt = null;
-      setDeferredPrompt(null);
-      return 'accepted';
+      return true;
     }
-    return 'dismissed';
+    return false;
   };
 
   return {
     isInstallable: !!deferredPrompt,
     isInstalled,
-    isIOS,
     install,
   };
 }
