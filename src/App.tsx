@@ -676,7 +676,7 @@ export function App() {
       </header>
 
       {/* Main Workspace */}
-      <div className="flex-1 max-w-[1440px] w-full mx-auto flex relative">
+      <div className="flex-1 w-full mx-auto flex relative">
         {/* Books Menu Backdrop */}
         {booksMenuOpen && (
           <div
@@ -769,9 +769,9 @@ export function App() {
         {/* Main Reading & Search Column */}
         <main
           onMouseUp={handleTextSelection}
-          className="flex-1 min-w-0 px-4 sm:px-8 lg:px-14 py-8 lg:py-10"
+          className="flex-1 min-w-0 px-4 sm:px-6 py-8 lg:py-10"
         >
-          <div className="max-w-3xl mx-auto">
+          <div className="w-full md:w-[70%] mx-auto">
             <PWAFirstLoadBanner />
 
             {/* Integrated Search Bar */}
