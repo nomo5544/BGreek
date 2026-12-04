@@ -123,7 +123,7 @@ export function useStudyStore() {
   const [readerSettings, setReaderSettings] = useState<ReaderSettings>(() =>
     readStorage(STORAGE_KEYS.reader, {
       readingMode: 'verse',
-      fontSizeIndex: 1,
+      fontSizeIndex: 19,
       usePolytonicText: false,
     }),
   );

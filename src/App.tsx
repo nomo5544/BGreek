@@ -52,11 +52,8 @@ import {
   PWAInstallButton,
 } from './components/PWAComponents';
 
-const FONT_SIZES = [
-  { label: 'Компактний', textClass: 'text-[17px] leading-[1.85]', supClass: 'text-[11px]' },
-  { label: 'Стандарт', textClass: 'text-[19px] leading-[1.9]', supClass: 'text-[12px]' },
-  { label: 'Великий', textClass: 'text-[22px] leading-[1.95]', supClass: 'text-[13px]' },
-] as const;
+const FONT_MIN = 14;
+const FONT_MAX = 32;
 
 const SECTION_FIRST_BOOK: Record<CorpusSection, string> = {
   Gospels: 'Matthew',
@@ -74,9 +71,43 @@ interface SelectionPopupState {
 }
 
 export function App() {
-  const [selectedBook, setSelectedBook] = useState<string>('Matthew');
-  const [selectedChapter, setSelectedChapter] = useState<number>(1);
-  const [highlightedVerse, setHighlightedVerse] = useState<number | null>(null);
+  const [selectedBook, setSelectedBook] = useState<string>(() => {
+    try {
+      const raw = localStorage.getItem('bgreek_last_session_v1');
+      if (raw) {
+        const data = JSON.parse(raw);
+        if (typeof data.selectedBook === 'string' && BOOKS.some((b) => b.name === data.selectedBook)) {
+          return data.selectedBook;
+        }
+      }
+    } catch {}
+    return 'Matthew';
+  });
+  const [selectedChapter, setSelectedChapter] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem('bgreek_last_session_v1');
+      if (raw) {
+        const data = JSON.parse(raw);
+        if (typeof data.selectedChapter === 'number') {
+          return data.selectedChapter;
+        }
+      }
+    } catch {}
+    return 1;
+  });
+  const [highlightedVerse, setHighlightedVerse] = useState<number | null>(() => {
+    try {
+      const raw = localStorage.getItem('bgreek_last_session_v1');
+      if (raw) {
+        const data = JSON.parse(raw);
+        if (typeof data.highlightedVerse === 'number') {
+          return data.highlightedVerse;
+        }
+      }
+    } catch {}
+    return null;
+  });
+
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [chapterGridOpen, setChapterGridOpen] = useState<boolean>(false);
   const [expandedBookMenu, setExpandedBookMenu] = useState<string | null>(null);
@@ -86,6 +117,8 @@ export function App() {
   const [isUpdatingApp, setIsUpdatingApp] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [highlightPickerVerse, setHighlightPickerVerse] = useState<string | null>(null);
+
+  const isSearching = searchQuery.trim().length > 0;
 
   // Lexicon & Morphological state
   const [strongsDict, setStrongsDict] = useState<Record<string, StrongsEntry> | null>(null);
@@ -99,8 +132,28 @@ export function App() {
   } | null>(null);
 
   // Bottom Study Panel state
-  const [studyPanelOpen, setStudyPanelOpen] = useState<boolean>(false);
-  const [studyTab, setStudyTab] = useState<StudyPanelTab>('dictionary');
+  const [studyPanelOpen, setStudyPanelOpen] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('bgreek_last_session_v1');
+      if (raw) {
+        const data = JSON.parse(raw);
+        return typeof data.studyPanelOpen === 'boolean' ? data.studyPanelOpen : false;
+      }
+    } catch {}
+    return false;
+  });
+  const [studyTab, setStudyTab] = useState<StudyPanelTab>(() => {
+    try {
+      const raw = localStorage.getItem('bgreek_last_session_v1');
+      if (raw) {
+        const data = JSON.parse(raw);
+        if (['dictionary', 'bookmarks', 'notes'].includes(data.studyTab)) {
+          return data.studyTab;
+        }
+      }
+    } catch {}
+    return 'dictionary';
+  });
   const [selectedWord, setSelectedWord] = useState<WordAnalysis | null>(null);
   const [activeVerseForNote, setActiveVerseForNote] = useState<VerseEntry | null>(null);
 
@@ -156,8 +209,55 @@ export function App() {
     [searchQuery],
   );
 
-  const isSearching = searchQuery.trim().length > 0;
-  const currentFont = FONT_SIZES[fontSizeIndex] ?? FONT_SIZES[1];
+  const currentFont = useMemo(() => {
+    const size = fontSizeIndex;
+    return {
+      textStyle: { fontSize: `${size}px`, lineHeight: 1.85 },
+      supStyle: { fontSize: `${Math.max(11, Math.round(size * 0.65))}px` },
+    };
+  }, [fontSizeIndex]);
+
+  // Save last session state (book, chapter, verse, study panel open/tab, selected word Strong's code, fontSizeIndex)
+  useEffect(() => {
+    try {
+      const payload = {
+        selectedBook,
+        selectedChapter,
+        highlightedVerse,
+        studyPanelOpen,
+        studyTab,
+        fontSizeIndex,
+        selectedStrongCode: selectedWord?.strongs && selectedWord.strongs !== '—' ? selectedWord.strongs : null,
+      };
+      localStorage.setItem('bgreek_last_session_v1', JSON.stringify(payload));
+    } catch {}
+  }, [selectedBook, selectedChapter, highlightedVerse, studyPanelOpen, studyTab, fontSizeIndex, selectedWord]);
+
+  // Restore selectedWord dictionary entry if a strong code was saved in last session
+  useEffect(() => {
+    if (strongsDict && !selectedWord && studyPanelOpen && studyTab === 'dictionary') {
+      try {
+        const raw = localStorage.getItem('bgreek_last_session_v1');
+        if (raw) {
+          const data = JSON.parse(raw);
+          if (typeof data.selectedStrongCode === 'string' && data.selectedStrongCode) {
+            const hit = lookupStrongByCode(data.selectedStrongCode, strongsDict);
+            if (hit) {
+              const analysis = buildWordAnalysis(
+                hit.entry.l,
+                [hit.code, '—', hit.entry.l],
+                strongsDict,
+                rmacDict,
+                `${selectedBook} ${selectedChapter}:1`,
+                0,
+              );
+              setSelectedWord(analysis);
+            }
+          }
+        }
+      } catch {}
+    }
+  }, [strongsDict, rmacDict, selectedBook, selectedChapter, studyPanelOpen, studyTab, selectedWord]);
 
   // Load Strong's & RMAC dictionaries once
   useEffect(() => {
@@ -610,27 +710,19 @@ export function App() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <p className="text-[11px] text-[#78716C]">Розмір шрифту</p>
-                    <div
-                      role="group"
-                      aria-label="Розмір шрифту"
-                      className="grid grid-cols-3 gap-1 p-0.5 bg-[#F1EDE4] rounded-md border border-[#E7E2D8]"
-                    >
-                      {FONT_SIZES.map((size, idx) => (
-                        <button
-                          key={size.label}
-                          type="button"
-                          onClick={() => setFontSizeIndex(idx)}
-                          className={`px-2 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
-                            fontSizeIndex === idx
-                              ? 'bg-white text-[#1C1917] shadow-2xs'
-                              : 'text-[#57534E] hover:text-[#1C1917]'
-                          }`}
-                        >
-                          {size.label}
-                        </button>
-                      ))}
+                    <div className="flex items-center justify-between text-xs text-[#78716C]">
+                      <span>Розмір шрифту тексту</span>
+                      <span className="font-semibold tabular-nums text-[#1C1917]">{fontSizeIndex}px</span>
                     </div>
+                    <input
+                      type="range"
+                      min={FONT_MIN}
+                      max={FONT_MAX}
+                      step={1}
+                      value={fontSizeIndex}
+                      onChange={(e) => setFontSizeIndex(Number(e.target.value))}
+                      className="w-full accent-[#1E3A8A] cursor-pointer"
+                    />
                   </div>
 
                   <button
@@ -688,7 +780,7 @@ export function App() {
         {/* Book Index Dropdown / Drawer */}
         <aside
           aria-label="Книги Грецького Нового Завіту"
-          className={`fixed top-16 left-0 z-30 h-[calc(100dvh-4rem)] w-72 sm:w-80 shrink-0 bg-[#F7F4EE] border-r border-[#E7E2D8] shadow-xl overflow-y-auto transition-transform duration-200 ${
+          className={`fixed top-16 left-0 z-30 h-[calc(100dvh-4rem)] w-72 sm:w-80 shrink-0 bg-[#F7F4EE] border-r border-[#E7E2D8] shadow-xl overflow-y-auto transition-transform duration-200 pb-24 ${
             booksMenuOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
           }`}
         >
@@ -971,7 +1063,7 @@ export function App() {
                             </span>
 
                             <div className="flex-1 min-w-0">
-                              <p className={`font-greek text-[#1C1917] ${currentFont.textClass}`}>
+                              <p className="font-greek text-[#1C1917]" style={currentFont.textStyle}>
                                 {renderInteractiveWords(v)}
                               </p>
 
@@ -1157,7 +1249,7 @@ export function App() {
                   </div>
                 ) : (
                   <div className="py-8">
-                    <p className={`font-greek text-[#1C1917] ${currentFont.textClass}`}>
+                    <p className="font-greek text-[#1C1917]" style={currentFont.textStyle}>
                       {verses.map((v, idx) => {
                         const isJumpTarget = highlightedVerse === v.verse;
                         const verseHighlight = highlights[v.key];
@@ -1174,7 +1266,8 @@ export function App() {
                             className={bgClass}
                           >
                             <sup
-                              className={`font-sans-ui font-semibold text-[#78716C] tabular-nums mr-1 select-none ${currentFont.supClass}`}
+                              className="font-sans-ui font-semibold text-[#78716C] tabular-nums mr-1 select-none"
+                              style={currentFont.supStyle}
                             >
                               {v.verse}
                             </sup>

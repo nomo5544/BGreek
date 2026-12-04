@@ -231,7 +231,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
       {isOpen && (
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 h-72 sm:h-80 overflow-y-auto">
           {activeTab === 'dictionary' && (
-            <div className="max-w-4xl mx-auto space-y-4">
+            <div className="max-w-5xl mx-auto space-y-4 text-base">
               {/* Quick Lexicon Search */}
               <div className="flex flex-wrap items-center gap-3">
                 <div className="relative flex-1 min-w-[220px]">
@@ -311,16 +311,12 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
-                        <span className="font-semibold text-[#1E3A8A] tabular-nums">
-                          Стронг: {selectedWord.strongs}
-                        </span>
-                        <span aria-hidden="true">·</span>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-sm sm:text-base text-[#57534E]">
                         <span>Парсінг: {selectedWord.parsingUk}</span>
                         {selectedWord.rmac !== '—' && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="font-mono text-[11px] text-[#78716C]">
+                            <span className="font-mono text-xs sm:text-sm text-[#78716C]">
                               {selectedWord.rmac}
                             </span>
                           </>
@@ -333,7 +329,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => onSearchInBible(selectedWord.lemma)}
-                          className="px-2.5 py-1.5 text-xs font-medium rounded-md border border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE] transition-colors whitespace-nowrap cursor-pointer"
+                          className="px-3 py-2 text-xs sm:text-sm font-medium rounded-md border border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE] transition-colors whitespace-nowrap cursor-pointer"
                         >
                           Знайти в тексті
                         </button>
@@ -341,41 +337,41 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                     )}
                   </div>
 
-                  <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="md:col-span-2 space-y-2">
+                  <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="md:col-span-2 space-y-3">
                       <div>
-                        <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-medium">
+                        <p className="text-xs uppercase tracking-wider text-[#78716C] font-semibold">
                           Основне значення
                         </p>
-                        <p className="mt-0.5 text-sm font-semibold text-[#1C1917]">
+                        <p className="mt-1 text-base sm:text-lg font-semibold text-[#1C1917]">
                           {selectedWord.meaningUk}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-medium">
-                          Словникова стаття (Стронг)
+                        <p className="text-xs uppercase tracking-wider text-[#78716C] font-semibold">
+                          Словникова стаття
                         </p>
-                        <p className="mt-0.5 text-sm text-[#292524] leading-relaxed">
+                        <p className="mt-1 text-base sm:text-lg text-[#292524] leading-relaxed">
                           {selectedWord.definitionUk}
                         </p>
                       </div>
                     </div>
 
-                    <div className="space-y-2 md:border-l md:border-[#EFECE4] md:pl-4">
+                    <div className="space-y-3 md:border-l md:border-[#EFECE4] md:pl-4">
                       <div>
-                        <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-medium">
-                          Граматичний розбір (Парсінг)
+                        <p className="text-xs uppercase tracking-wider text-[#78716C] font-semibold">
+                          Граматичний розбір
                         </p>
-                        <p className="mt-0.5 text-xs text-[#292524] leading-relaxed">
+                        <p className="mt-1 text-sm sm:text-base text-[#292524] leading-relaxed">
                           {selectedWord.parsingUk}
                         </p>
                       </div>
                       {selectedWord.etymology && (
                         <div>
-                          <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-medium">
+                          <p className="text-xs uppercase tracking-wider text-[#78716C] font-semibold">
                             Етимологія / походження
                           </p>
-                          <p className="mt-0.5 text-xs text-[#57534E] leading-relaxed">
+                          <p className="mt-1 text-sm sm:text-base text-[#57534E] leading-relaxed">
                             {renderEtymologyWithLinks(selectedWord.etymology)}
                           </p>
                         </div>
@@ -457,24 +453,24 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                         {filteredBookmarks.map((bm) => (
                           <div
                             key={bm.id}
-                            className="bg-white border border-[#E7E2D8] rounded-md p-3 flex items-start justify-between gap-3"
+                            className="bg-white border border-[#E7E2D8] rounded-md p-3.5 flex items-start justify-between gap-3"
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
                                 {bm.color && (
                                   <span
-                                    className={`w-2 h-2 rounded-full shrink-0 ${HIGHLIGHT_SWATCHES[bm.color].badgeClass}`}
+                                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${HIGHLIGHT_SWATCHES[bm.color].badgeClass}`}
                                   />
                                 )}
                                 <button
                                   type="button"
                                   onClick={() => onJumpToVerse(bm.book, bm.chapter, bm.verse)}
-                                  className="text-xs font-semibold text-[#1E3A8A] hover:underline tabular-nums cursor-pointer"
+                                  className="text-sm font-semibold text-[#1E3A8A] hover:underline tabular-nums cursor-pointer"
                                 >
                                   {bm.bookUk} {bm.chapter}:{bm.verse}
                                 </button>
                               </div>
-                              <p className="mt-1 font-greek text-sm text-[#1C1917] line-clamp-2">
+                              <p className="mt-1.5 font-greek text-base sm:text-lg text-[#1C1917] line-clamp-3">
                                 {bm.selectedText || bm.text}
                               </p>
                             </div>
@@ -482,9 +478,9 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                               type="button"
                               onClick={() => onRemoveBookmark(bm.id)}
                               aria-label="Видалити закладку"
-                              className="p-1 text-[#78716C] hover:text-[#9A3412] shrink-0 cursor-pointer"
+                              className="p-1.5 text-[#78716C] hover:text-[#9A3412] shrink-0 cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
                         ))}
@@ -506,17 +502,17 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                         {highlightList.map((hl) => (
                           <div
                             key={hl.key}
-                            className={`border border-[#E7E2D8] rounded-md p-3 flex items-start justify-between gap-3 ${HIGHLIGHT_SWATCHES[hl.color].bgClass}`}
+                            className={`border border-[#E7E2D8] rounded-md p-3.5 flex items-start justify-between gap-3 ${HIGHLIGHT_SWATCHES[hl.color].bgClass}`}
                           >
                             <div className="min-w-0">
                               <button
                                 type="button"
                                 onClick={() => onJumpToVerse(hl.book, hl.chapter, hl.verse)}
-                                className="text-xs font-semibold text-[#1E3A8A] hover:underline tabular-nums cursor-pointer"
+                                className="text-sm font-semibold text-[#1E3A8A] hover:underline tabular-nums cursor-pointer"
                               >
                                 {hl.bookUk} {hl.chapter}:{hl.verse}
                               </button>
-                              <p className="mt-1 font-greek text-sm text-[#1C1917] line-clamp-2">
+                              <p className="mt-1.5 font-greek text-base sm:text-lg text-[#1C1917] line-clamp-3">
                                 {hl.selectedText || hl.text}
                               </p>
                             </div>
@@ -524,9 +520,9 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                               type="button"
                               onClick={() => onRemoveHighlight(hl.key)}
                               aria-label="Зняти виділення"
-                              className="p-1 text-[#57534E] hover:text-[#9A3412] shrink-0 cursor-pointer"
+                              className="p-1.5 text-[#57534E] hover:text-[#9A3412] shrink-0 cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
                         ))}
@@ -545,7 +541,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                 {activeVerseForNote ? (
                   <>
                     <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-xs font-semibold text-[#1E3A8A] tabular-nums">
+                      <span className="text-sm font-semibold text-[#1E3A8A] tabular-nums">
                         Примітка до {activeVerseForNote.bookUk} {activeVerseForNote.chapter}:
                         {activeVerseForNote.verse}
                       </span>
@@ -562,7 +558,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                         </button>
                       )}
                     </div>
-                    <p className="font-greek text-xs text-[#57534E] line-clamp-2 mb-2.5">
+                    <p className="font-greek text-sm text-[#57534E] line-clamp-2 mb-2.5">
                       {activeVerseForNote.text}
                     </p>
                     <textarea
@@ -570,7 +566,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                       onChange={(e) => setNoteDraft(e.target.value)}
                       rows={4}
                       placeholder="Напишіть коментар, думку або богословську примітку..."
-                      className="w-full p-2.5 text-sm bg-[#FBF9F5] border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1E3A8A]"
+                      className="w-full p-3 text-base bg-[#FBF9F5] border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1E3A8A]"
                     />
                     <div className="mt-2.5 flex justify-end">
                       <button
@@ -585,14 +581,14 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                             content: noteDraft,
                           })
                         }
-                        className="px-3.5 py-1.5 text-xs font-medium rounded-md bg-[#1E3A8A] text-white hover:bg-[#172D6B] transition-colors cursor-pointer"
+                        className="px-4 py-2 text-sm font-medium rounded-md bg-[#1E3A8A] text-white hover:bg-[#172D6B] transition-colors cursor-pointer"
                       >
                         Зберегти примітку
                       </button>
                     </div>
                   </>
                 ) : (
-                  <p className="text-xs text-[#78716C]">
+                  <p className="text-sm text-[#78716C]">
                     Натисніть іконку примітки біля будь-якого вірша, щоб додати або відредагувати нотатку.
                   </p>
                 )}
@@ -604,7 +600,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                   Усі примітки ({notesList.length})
                 </h3>
                 {notesList.length === 0 ? (
-                  <p className="text-xs text-[#78716C] bg-white border border-[#E7E2D8] rounded-md p-4">
+                  <p className="text-sm text-[#78716C] bg-white border border-[#E7E2D8] rounded-md p-4">
                     У вас поки немає збережених приміток.
                   </p>
                 ) : (
@@ -612,7 +608,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                     {notesList.map((note) => (
                       <div
                         key={note.key}
-                        className="bg-white border border-[#E7E2D8] rounded-md p-3 flex items-start justify-between gap-3"
+                        className="bg-white border border-[#E7E2D8] rounded-md p-3.5 flex items-start justify-between gap-3"
                       >
                         <div className="min-w-0">
                           <button
@@ -620,11 +616,11 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                             onClick={() =>
                               onJumpToVerse(note.book, note.chapter, note.verse)
                             }
-                            className="text-xs font-semibold text-[#1E3A8A] hover:underline tabular-nums cursor-pointer"
+                            className="text-sm font-semibold text-[#1E3A8A] hover:underline tabular-nums cursor-pointer"
                           >
                             {note.bookUk} {note.chapter}:{note.verse}
                           </button>
-                          <p className="mt-1 text-xs text-[#292524] whitespace-pre-wrap">
+                          <p className="mt-1.5 text-base sm:text-lg text-[#292524] whitespace-pre-wrap">
                             {note.content}
                           </p>
                         </div>
@@ -632,9 +628,9 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                           type="button"
                           onClick={() => onDeleteNote(note.key)}
                           aria-label="Видалити примітку"
-                          className="p-1 text-[#78716C] hover:text-[#9A3412] shrink-0 cursor-pointer"
+                          className="p-1.5 text-[#78716C] hover:text-[#9A3412] shrink-0 cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     ))}
