@@ -22,8 +22,6 @@ import {
   CORPUS_SECTIONS,
   CorpusSection,
   SECTION_LABELS_UK,
-  TOTAL_CHAPTERS,
-  TOTAL_VERSES,
   VerseEntry,
   getAdjacentChapter,
   getBookInfo,
@@ -48,7 +46,11 @@ import {
 } from './hooks/useStudyStore';
 import { BottomStudyPanel, StudyPanelTab } from './components/BottomStudyPanel';
 import { WordHoverCard } from './components/WordHoverCard';
-import { OfflineIndicator, PWAInstallButton } from './components/PWAComponents';
+import {
+  OfflineIndicator,
+  PWAFirstLoadBanner,
+  PWAInstallButton,
+} from './components/PWAComponents';
 
 const FONT_SIZES = [
   { label: 'Компактний', textClass: 'text-[17px] leading-[1.85]', supClass: 'text-[11px]' },
@@ -77,7 +79,7 @@ export function App() {
   const [highlightedVerse, setHighlightedVerse] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [chapterGridOpen, setChapterGridOpen] = useState<boolean>(false);
-  const [expandedBookMenu, setExpandedBookMenu] = useState<string | null>('Matthew');
+  const [expandedBookMenu, setExpandedBookMenu] = useState<string | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState<boolean>(false);
   const [aboutModalOpen, setAboutModalOpen] = useState<boolean>(false);
@@ -268,7 +270,7 @@ export function App() {
   const navigateTo = (bookName: string, chapter: number, verse: number | null = null) => {
     setSelectedBook(bookName);
     setSelectedChapter(chapter);
-    setExpandedBookMenu(bookName);
+    setExpandedBookMenu(null);
     setHighlightedVerse(verse);
     setChapterGridOpen(false);
     setMobileSidebarOpen(false);
@@ -459,7 +461,12 @@ export function App() {
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
-              onClick={() => setMobileSidebarOpen((v) => !v)}
+              onClick={() => {
+                setMobileSidebarOpen((v) => {
+                  if (!v) setExpandedBookMenu(null);
+                  return !v;
+                });
+              }}
               aria-label="Відкрити зміст книг"
               className="lg:hidden p-2 -ml-2 text-[#57534E] hover:text-[#1C1917] rounded-md transition-colors cursor-pointer"
             >
@@ -683,20 +690,7 @@ export function App() {
             mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
-          <div className="p-5 sm:p-6 space-y-5">
-            <div className="pb-4 border-b border-[#E7E2D8] space-y-3">
-              <div>
-                <p className="text-xs font-medium tracking-wider uppercase text-[#78716C]">
-                  Грецький Новий Завіт
-                </p>
-                <p className="mt-1 text-xs text-[#57534E] tabular-nums">
-                  {BOOKS.length} книг · {TOTAL_CHAPTERS.toLocaleString()} розділів ·{' '}
-                  {TOTAL_VERSES.toLocaleString()} віршів
-                </p>
-              </div>
-              <PWAInstallButton variant="sidebar" />
-            </div>
-
+          <div className="p-5 sm:p-6">
             <div className="space-y-6">
               {CORPUS_SECTIONS.map((section) => {
                 const sectionBooks = BOOKS.filter((b) => b.section === section);
@@ -776,6 +770,8 @@ export function App() {
           className="flex-1 min-w-0 px-4 sm:px-8 lg:px-14 py-8 lg:py-10"
         >
           <div className="max-w-3xl mx-auto">
+            <PWAFirstLoadBanner />
+
             {/* Integrated Search Bar */}
             <div className="mb-8">
               <div className="relative flex items-center">
@@ -887,16 +883,11 @@ export function App() {
                         onClick={() => setChapterGridOpen((v) => !v)}
                         aria-expanded={chapterGridOpen}
                         title={`Обрати розділ книги «${currentBook.nameUk}»`}
-                        className="inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-1 rounded-md border border-transparent hover:border-[#D6CEBE] hover:bg-white transition-colors font-display text-xl sm:text-3xl font-semibold tracking-tight text-[#1C1917] cursor-pointer max-w-full"
+                        className="inline-flex items-center justify-center px-2 sm:px-3 py-1 rounded-md border border-transparent hover:border-[#D6CEBE] hover:bg-white transition-colors font-display text-xl sm:text-3xl font-semibold tracking-tight text-[#1C1917] cursor-pointer max-w-full"
                       >
                         <span className="truncate">
                           {currentBook.nameUk} {selectedChapter}
                         </span>
-                        <ChevronDown
-                          className={`w-4 h-4 shrink-0 text-[#78716C] transition-transform duration-150 ${
-                            chapterGridOpen ? 'rotate-180 text-[#1E3A8A]' : ''
-                          }`}
-                        />
                       </button>
                     </h1>
 
