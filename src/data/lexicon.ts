@@ -1,0 +1,156 @@
+export interface StrongsEntry {
+  l: string; // Greek lemma
+  t: string; // Transliteration
+  m: string; // Concise Ukrainian primary meaning
+  d: string; // Full Ukrainian definition/senses
+  e?: string; // Derivation / etymology
+}
+
+export type WordTuple = [string, string, string]; // [strongs, rmac, polytonicForm]
+export type BookTokensMap = Record<string, WordTuple[]>; // "chapter:verse" -> tokens
+
+export interface WordAnalysis {
+  rawWord: string;
+  polytonic: string;
+  strongs: string;
+  rmac: string;
+  parsingUk: string;
+  lemma: string;
+  translit: string;
+  meaningUk: string;
+  definitionUk: string;
+  etymology: string;
+  verseKey: string;
+  wordIndex: number;
+}
+
+let strongsCache: Record<string, StrongsEntry> | null = null;
+let strongsPromise: Promise<Record<string, StrongsEntry>> | null = null;
+
+let rmacCache: Record<string, string> | null = null;
+let rmacPromise: Promise<Record<string, string>> | null = null;
+
+const bookTokensCache = new Map<string, BookTokensMap>();
+const bookTokensPromises = new Map<string, Promise<BookTokensMap>>();
+
+export async function loadStrongsDictionary(): Promise<Record<string, StrongsEntry>> {
+  if (strongsCache) return strongsCache;
+  if (!strongsPromise) {
+    strongsPromise = fetch('/data/strongs-uk.json')
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to load Strongs dictionary');
+        return res.json();
+      })
+      .then((data: Record<string, StrongsEntry>) => {
+        strongsCache = data;
+        return data;
+      });
+  }
+  return strongsPromise;
+}
+
+export async function loadRmacDictionary(): Promise<Record<string, string>> {
+  if (rmacCache) return rmacCache;
+  if (!rmacPromise) {
+    rmacPromise = fetch('/data/rmac-uk.json')
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to load RMAC parsing dictionary');
+        return res.json();
+      })
+      .then((data: Record<string, string>) => {
+        rmacCache = data;
+        return data;
+      });
+  }
+  return rmacPromise;
+}
+
+export async function loadBookTokens(slug: string): Promise<BookTokensMap> {
+  const cached = bookTokensCache.get(slug);
+  if (cached) return cached;
+
+  const existing = bookTokensPromises.get(slug);
+  if (existing) return existing;
+
+  const promise = fetch(`/data/books/${slug}.json`)
+    .then((res) => {
+      if (!res.ok) throw new Error(`Failed to load book tokens for ${slug}`);
+      return res.json();
+    })
+    .then((data: BookTokensMap) => {
+      bookTokensCache.set(slug, data);
+      bookTokensPromises.delete(slug);
+      return data;
+    });
+
+  bookTokensPromises.set(slug, promise);
+  return promise;
+}
+
+export function buildWordAnalysis(
+  rawWord: string,
+  tuple: WordTuple | undefined,
+  strongsDict: Record<string, StrongsEntry> | null,
+  rmacDict: Record<string, string> | null,
+  verseKey: string,
+  wordIndex: number,
+): WordAnalysis {
+  const [strongs, rmac, polytonic] = tuple ?? ['', '', rawWord];
+  const strongsEntry = strongs && strongsDict ? strongsDict[strongs] : undefined;
+  const parsingUk = rmac && rmacDict ? rmacDict[rmac] ?? rmac : '';
+
+  return {
+    rawWord,
+    polytonic: polytonic || rawWord,
+    strongs: strongs || '—',
+    rmac: rmac || '—',
+    parsingUk: parsingUk || 'Невизначена морфологічна форма',
+    lemma: strongsEntry?.l || polytonic || rawWord,
+    translit: strongsEntry?.t || '',
+    meaningUk: strongsEntry?.m || 'Значення відсутнє у словнику',
+    definitionUk: strongsEntry?.d || 'Детальний опис для цього слова не знайдено.',
+    etymology: strongsEntry?.e || '',
+    verseKey,
+    wordIndex,
+  };
+}
+
+export function lookupStrongByCode(
+  code: string,
+  strongsDict: Record<string, StrongsEntry> | null,
+): { code: string; entry: StrongsEntry } | null {
+  if (!strongsDict) return null;
+  const clean = code.trim().toUpperCase();
+  const normalized = clean.startsWith('G') ? clean : `G${clean.replace(/^0+/, '')}`;
+  const entry = strongsDict[normalized];
+  if (!entry) return null;
+  return { code: normalized, entry };
+}
+
+export function searchStrongsEntries(
+  query: string,
+  strongsDict: Record<string, StrongsEntry> | null,
+  limit = 30,
+): Array<{ code: string; entry: StrongsEntry }> {
+  if (!strongsDict) return [];
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+
+  const exact = lookupStrongByCode(q, strongsDict);
+  if (exact) return [exact];
+
+  const results: Array<{ code: string; entry: StrongsEntry }> = [];
+  for (const [code, entry] of Object.entries(strongsDict)) {
+    if (
+      code.toLowerCase() === q ||
+      entry.l.toLowerCase().includes(q) ||
+      entry.t.toLowerCase().includes(q) ||
+      entry.m.toLowerCase().includes(q) ||
+      entry.d.toLowerCase().includes(q)
+    ) {
+      results.push({ code, entry });
+      if (results.length >= limit) break;
+    }
+  }
+  return results;
+}

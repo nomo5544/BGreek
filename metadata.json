@@ -1,0 +1,5 @@
+{
+  "name": "BGreek",
+  "description": "Greek New Testament text reader and search viewer built from bibleTextGR.json.",
+  "requestFramePermissions": []
+}
