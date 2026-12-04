@@ -140,7 +140,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
       className="sticky bottom-0 z-20 bg-[#F7F4EE] border-t border-[#D6CEBE] shadow-[0_-4px_20px_rgba(28,25,23,0.06)]"
     >
       {/* Bottom Tab Header Bar */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-11 flex items-center justify-between gap-4 border-b border-[#E7E2D8]">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-11 flex items-center justify-between gap-2 sm:gap-4 border-b border-[#E7E2D8]">
         <div role="tablist" className="flex items-center gap-1 overflow-x-auto">
           <button
             role="tab"
@@ -150,7 +150,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               onTabChange('dictionary');
               if (!isOpen) onToggleOpen();
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isOpen && activeTab === 'dictionary'
                 ? 'bg-white text-[#1E3A8A] border border-[#E7E2D8]'
                 : 'text-[#57534E] hover:text-[#1C1917]'
@@ -158,11 +158,6 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span>Словник</span>
-            {selectedWord && selectedWord.strongs !== '—' && (
-              <span className="text-[11px] text-[#1E3A8A] tabular-nums font-semibold">
-                · {selectedWord.strongs}
-              </span>
-            )}
           </button>
 
           <button
@@ -173,16 +168,16 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               onTabChange('bookmarks');
               if (!isOpen) onToggleOpen();
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isOpen && activeTab === 'bookmarks'
                 ? 'bg-white text-[#1E3A8A] border border-[#E7E2D8]'
                 : 'text-[#57534E] hover:text-[#1C1917]'
             }`}
           >
             <BookMarked className="w-3.5 h-3.5" />
-            <span>Закладки та виділення</span>
+            <span>Закладки</span>
             {totalSavedCount > 0 && (
-              <span className="text-[11px] text-[#78716C] tabular-nums">
+              <span className="hidden sm:inline text-[11px] text-[#78716C] tabular-nums">
                 · {totalSavedCount}
               </span>
             )}
@@ -196,7 +191,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               onTabChange('notes');
               if (!isOpen) onToggleOpen();
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isOpen && activeTab === 'notes'
                 ? 'bg-white text-[#1E3A8A] border border-[#E7E2D8]'
                 : 'text-[#57534E] hover:text-[#1C1917]'
@@ -205,7 +200,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
             <StickyNote className="w-3.5 h-3.5" />
             <span>Примітки</span>
             {totalNotesCount > 0 && (
-              <span className="text-[11px] text-[#78716C] tabular-nums">
+              <span className="hidden sm:inline text-[11px] text-[#78716C] tabular-nums">
                 · {totalNotesCount}
               </span>
             )}
