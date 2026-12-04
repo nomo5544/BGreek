@@ -8,12 +8,15 @@ import {
   ChevronRight,
   Copy,
   Highlighter,
+  Info,
   Menu,
+  RefreshCw,
   Search,
   SlidersHorizontal,
   StickyNote,
   X,
 } from 'lucide-react';
+import { version as APP_VERSION } from '../package.json';
 import {
   BOOKS,
   CORPUS_SECTIONS,
@@ -47,8 +50,6 @@ import { BottomStudyPanel, StudyPanelTab } from './components/BottomStudyPanel';
 import { WordHoverCard } from './components/WordHoverCard';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAComponents';
 
-type ReadingMode = 'verse' | 'paragraph';
-
 const FONT_SIZES = [
   { label: 'Компактний', textClass: 'text-[17px] leading-[1.85]', supClass: 'text-[11px]' },
   { label: 'Стандарт', textClass: 'text-[19px] leading-[1.9]', supClass: 'text-[12px]' },
@@ -74,14 +75,13 @@ export function App() {
   const [selectedBook, setSelectedBook] = useState<string>('Matthew');
   const [selectedChapter, setSelectedChapter] = useState<number>(1);
   const [highlightedVerse, setHighlightedVerse] = useState<number | null>(null);
-  const [readingMode, setReadingMode] = useState<ReadingMode>('verse');
-  const [fontSizeIndex, setFontSizeIndex] = useState<number>(1);
-  const [usePolytonicText, setUsePolytonicText] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [chapterGridOpen, setChapterGridOpen] = useState<boolean>(false);
   const [expandedBookMenu, setExpandedBookMenu] = useState<string | null>('Matthew');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState<boolean>(false);
+  const [aboutModalOpen, setAboutModalOpen] = useState<boolean>(false);
+  const [isUpdatingApp, setIsUpdatingApp] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [highlightPickerVerse, setHighlightPickerVerse] = useState<string | null>(null);
 
@@ -113,6 +113,7 @@ export function App() {
     bookmarks,
     notes,
     hoverSettings,
+    readerSettings,
     setVerseHighlight,
     removeVerseHighlight,
     addBookmark,
@@ -121,7 +122,12 @@ export function App() {
     saveNote,
     deleteNote,
     toggleHoverOption,
+    setReadingMode,
+    setFontSizeIndex,
+    togglePolytonicText,
   } = useStudyStore();
+
+  const { readingMode, fontSizeIndex, usePolytonicText } = readerSettings;
 
   const currentBook = useMemo(
     () => getBookInfo(selectedBook) ?? BOOKS[0],
@@ -149,7 +155,7 @@ export function App() {
   );
 
   const isSearching = searchQuery.trim().length > 0;
-  const currentFont = FONT_SIZES[fontSizeIndex];
+  const currentFont = FONT_SIZES[fontSizeIndex] ?? FONT_SIZES[1];
 
   // Load Strong's & RMAC dictionaries once
   useEffect(() => {
@@ -189,6 +195,7 @@ export function App() {
       }
       if (event.key === 'Escape') {
         setSettingsMenuOpen(false);
+        setAboutModalOpen(false);
         setHighlightPickerVerse(null);
         setSelectionPopup(null);
       }
@@ -290,6 +297,24 @@ export function App() {
     } catch {
       // Ignore clipboard error
     }
+  };
+
+  const handleCheckAppUpdate = async () => {
+    setIsUpdatingApp(true);
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          await reg.update();
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+        }
+      }
+    } catch {
+      // Proceed to reload even if SW update check fails
+    }
+    window.location.reload();
   };
 
   const handleCopyChapter = () => {
@@ -492,7 +517,7 @@ export function App() {
             {settingsMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full mt-2 w-72 rounded-md border border-[#D6CEBE] bg-[#FBF9F5] shadow-xl p-4 z-50 space-y-4"
+                className="absolute right-0 top-full mt-2 w-80 rounded-md border border-[#D6CEBE] bg-[#FBF9F5] shadow-xl p-4 z-50 space-y-4 max-h-[85vh] overflow-y-auto"
               >
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-[#78716C] mb-2">
@@ -529,7 +554,7 @@ export function App() {
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-[#E7E2D8] space-y-2">
+                <div className="pt-3 border-t border-[#E7E2D8] space-y-3">
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-[#78716C]">
                     Текст і розділ
                   </p>
@@ -538,10 +563,67 @@ export function App() {
                     <input
                       type="checkbox"
                       checked={usePolytonicText}
-                      onChange={() => setUsePolytonicText((v) => !v)}
+                      onChange={togglePolytonicText}
                       className="accent-[#1E3A8A] w-4 h-4 cursor-pointer"
                     />
                   </label>
+
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] text-[#78716C]">Формат читання</p>
+                    <div
+                      role="group"
+                      aria-label="Формат читання"
+                      className="grid grid-cols-2 gap-1 p-0.5 bg-[#F1EDE4] rounded-md border border-[#E7E2D8]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setReadingMode('verse')}
+                        className={`px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                          readingMode === 'verse'
+                            ? 'bg-white text-[#1C1917] shadow-2xs'
+                            : 'text-[#57534E] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        По віршах
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReadingMode('paragraph')}
+                        className={`px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                          readingMode === 'paragraph'
+                            ? 'bg-white text-[#1C1917] shadow-2xs'
+                            : 'text-[#57534E] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        Абзацом
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] text-[#78716C]">Розмір шрифту</p>
+                    <div
+                      role="group"
+                      aria-label="Розмір шрифту"
+                      className="grid grid-cols-3 gap-1 p-0.5 bg-[#F1EDE4] rounded-md border border-[#E7E2D8]"
+                    >
+                      {FONT_SIZES.map((size, idx) => (
+                        <button
+                          key={size.label}
+                          type="button"
+                          onClick={() => setFontSizeIndex(idx)}
+                          className={`px-2 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                            fontSizeIndex === idx
+                              ? 'bg-white text-[#1C1917] shadow-2xs'
+                              : 'text-[#57534E] hover:text-[#1C1917]'
+                          }`}
+                        >
+                          {size.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => {
@@ -564,7 +646,20 @@ export function App() {
                   </button>
                 </div>
 
-                <PWAInstallButton variant="menu" />
+                <div className="pt-3 border-t border-[#E7E2D8] space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettingsMenuOpen(false);
+                      setAboutModalOpen(true);
+                    }}
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-md border border-[#E7E2D8] bg-white text-[#1C1917] hover:bg-[#F1EDE4] transition-colors cursor-pointer"
+                  >
+                    <Info className="w-3.5 h-3.5" />
+                    <span>Про програму</span>
+                  </button>
+                  <PWAInstallButton variant="menu" />
+                </div>
               </div>
             )}
           </div>
@@ -772,111 +867,50 @@ export function App() {
             ) : (
               /* Chapter Reading View */
               <article>
-                <header className="pb-6 border-b border-[#E7E2D8]">
-                  <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-[#78716C] tabular-nums">
-                    <span>
-                      Книга {String(currentBook.index).padStart(2, '0')} з {BOOKS.length}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{currentBook.sectionUk}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{verses.length} віршів</span>
-                  </div>
+                <header className="pb-5 border-b border-[#E7E2D8]">
+                  <div className="grid grid-cols-[auto_1fr_auto] items-center gap-1.5 sm:gap-4">
+                    <button
+                      type="button"
+                      disabled={!prevTarget}
+                      onClick={() =>
+                        prevTarget && navigateTo(prevTarget.book, prevTarget.chapter)
+                      }
+                      className="inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 text-xs font-medium rounded-md border border-[#E7E2D8] bg-white text-[#292524] hover:border-[#D6CEBE] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>Попередній</span>
+                    </button>
 
-                  <div className="mt-2 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                    <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight text-[#1C1917]">
-                      {currentBook.nameUk}, розділ {selectedChapter}
-                    </h1>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        disabled={!prevTarget}
-                        onClick={() =>
-                          prevTarget && navigateTo(prevTarget.book, prevTarget.chapter)
-                        }
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-[#E7E2D8] bg-white text-[#292524] hover:border-[#D6CEBE] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                        <span>Попередній</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!nextTarget}
-                        onClick={() =>
-                          nextTarget && navigateTo(nextTarget.book, nextTarget.chapter)
-                        }
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-[#E7E2D8] bg-white text-[#292524] hover:border-[#D6CEBE] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <span>Наступний</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Reading & Chapter Toolbar */}
-                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 flex-wrap">
+                    <h1 className="flex justify-center min-w-0">
                       <button
                         type="button"
                         onClick={() => setChapterGridOpen((v) => !v)}
-                        className="px-3 py-1.5 text-xs font-medium rounded-md border border-[#E7E2D8] bg-white text-[#292524] hover:border-[#D6CEBE] transition-colors tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
+                        aria-expanded={chapterGridOpen}
+                        title={`Обрати розділ книги «${currentBook.nameUk}»`}
+                        className="inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-1 rounded-md border border-transparent hover:border-[#D6CEBE] hover:bg-white transition-colors font-display text-xl sm:text-3xl font-semibold tracking-tight text-[#1C1917] cursor-pointer max-w-full"
                       >
-                        Розділи (1–{currentBook.chapters.length})
+                        <span className="truncate">
+                          {currentBook.nameUk} {selectedChapter}
+                        </span>
+                        <ChevronDown
+                          className={`w-4 h-4 shrink-0 text-[#78716C] transition-transform duration-150 ${
+                            chapterGridOpen ? 'rotate-180 text-[#1E3A8A]' : ''
+                          }`}
+                        />
                       </button>
+                    </h1>
 
-                      <div
-                        role="group"
-                        aria-label="Формат читання"
-                        className="flex items-center gap-1 p-0.5 bg-[#F1EDE4] rounded-md border border-[#E7E2D8]"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setReadingMode('verse')}
-                          className={`px-2.5 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                            readingMode === 'verse'
-                              ? 'bg-white text-[#1C1917] shadow-2xs'
-                              : 'text-[#57534E] hover:text-[#1C1917]'
-                          }`}
-                        >
-                          По віршах
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setReadingMode('paragraph')}
-                          className={`px-2.5 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                            readingMode === 'paragraph'
-                              ? 'bg-white text-[#1C1917] shadow-2xs'
-                              : 'text-[#57534E] hover:text-[#1C1917]'
-                          }`}
-                        >
-                          Абзацом
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <div
-                        role="group"
-                        aria-label="Розмір шрифту"
-                        className="flex items-center gap-1 p-0.5 bg-[#F1EDE4] rounded-md border border-[#E7E2D8]"
-                      >
-                        {FONT_SIZES.map((size, idx) => (
-                          <button
-                            key={size.label}
-                            type="button"
-                            onClick={() => setFontSizeIndex(idx)}
-                            className={`px-2.5 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                              fontSizeIndex === idx
-                                ? 'bg-white text-[#1C1917] shadow-2xs'
-                                : 'text-[#57534E] hover:text-[#1C1917]'
-                            }`}
-                          >
-                            {size.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <button
+                      type="button"
+                      disabled={!nextTarget}
+                      onClick={() =>
+                        nextTarget && navigateTo(nextTarget.book, nextTarget.chapter)
+                      }
+                      className="inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 text-xs font-medium rounded-md border border-[#E7E2D8] bg-white text-[#292524] hover:border-[#D6CEBE] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Наступний</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
 
                   {/* Expandable Chapter Grid */}
@@ -913,30 +947,6 @@ export function App() {
                     </div>
                   )}
                 </header>
-
-                {/* Hint bar for interactive words */}
-                <div className="py-3 border-b border-[#EFECE4] flex flex-wrap items-center justify-between gap-2 text-xs text-[#78716C]">
-                  <span>
-                    Натисніть на слово, щоб відкрити словник і парсінг; наведіть курсор для швидкої підказки; виділіть текст для закладки.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyChapter}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A8A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {copiedKey === 'chapter' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Розділ скопійовано</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Копіювати розділ</span>
-                      </>
-                    )}
-                  </button>
-                </div>
 
                 {/* Verses Body */}
                 {readingMode === 'verse' ? (
@@ -1357,6 +1367,100 @@ export function App() {
       />
 
       <OfflineIndicator />
+
+      {/* About Program Modal */}
+      {aboutModalOpen && (
+        <div
+          onClick={() => setAboutModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/40 p-4"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="about-dialog-title"
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-[#D6CEBE] bg-[#FBF9F5] p-6 shadow-2xl space-y-4"
+          >
+            <button
+              type="button"
+              onClick={() => setAboutModalOpen(false)}
+              aria-label="Закрити вікно про програму"
+              className="absolute right-4 top-4 p-1.5 text-[#78716C] hover:text-[#1C1917] rounded-md hover:bg-[#F1EDE4] transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <h2
+              id="about-dialog-title"
+              className="font-display text-2xl sm:text-3xl font-semibold text-[#1C1917] text-center px-8"
+            >
+              Про програму
+            </h2>
+
+            <div className="space-y-3 text-sm text-[#292524] leading-relaxed">
+              <p>
+                <strong>BGreek</strong> — це автономний PWA-застосунок для читання та глибокого
+                дослідження Грецького Нового Завіту. Програма дозволяє вивчати текст у режимі
+                офлайн із перемиканням грецьких наголосів (політоніка / без діакритики), швидко
+                знаходити вірші за грецькими словами або скороченими посиланнями, виділяти уривки
+                кольорами, зберігати закладки, вести особисті примітки та переглядати лексичне
+                значення й граматичний розбір кожного слова.
+              </p>
+
+              <p className="font-medium text-[#1C1917]">
+                Автор: Олег Лозінський
+              </p>
+            </div>
+
+            <div className="pt-3 border-t border-[#E7E2D8] space-y-2.5 text-xs text-[#44403C] leading-relaxed">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#78716C]">
+                Використані джерела
+              </p>
+              <div>
+                <p className="font-semibold text-[#1C1917]">Грецький текст</p>
+                <p>
+                  Повний корпус Нового Завіту (27 книг, 260 розділів, 7 958 віршів) на основі
+                  бази <span className="font-mono">bibleTextGR</span> та політонічної редакції
+                  відкритого проєкту OpenGNT (Textus Receptus / Nestle 1904).
+                </p>
+              </div>
+              <div>
+                <p className="font-semibold text-[#1C1917]">Словник</p>
+                <p>
+                  Словник номерів Стронга (G1–G5624) на базі відкритих даних OpenScriptures
+                  Greek Strong&apos;s Dictionary та TBESG із перекладом і біблійною лексикою
+                  українською мовою (на основі англо-українського словника Є. І. Балли).
+                </p>
+              </div>
+              <div>
+                <p className="font-semibold text-[#1C1917]">Парсінг</p>
+                <p>
+                  Повна пословна морфологічна розмітка (частина мови, відмінок, число, рід, час,
+                  стан, спосіб, особа) за системою RMAC (Robinson&apos;s Morphological Analysis
+                  Codes) із відкритого корпусу OpenGNT, адаптована українською мовою.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-[#E7E2D8] space-y-3">
+              <p className="text-center text-xs font-medium text-[#78716C] tabular-nums">
+                Версія {APP_VERSION}
+              </p>
+              <div className="flex justify-start">
+                <button
+                  type="button"
+                  onClick={handleCheckAppUpdate}
+                  disabled={isUpdatingApp}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-md border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F1EDE4] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isUpdatingApp ? 'animate-spin' : ''}`} />
+                  <span>{isUpdatingApp ? 'Оновлення...' : 'Оновити'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

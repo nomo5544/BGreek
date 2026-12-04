@@ -43,6 +43,14 @@ export interface HoverSettings {
   showMeaning: boolean;
 }
 
+export type ReadingMode = 'verse' | 'paragraph';
+
+export interface ReaderSettings {
+  readingMode: ReadingMode;
+  fontSizeIndex: number;
+  usePolytonicText: boolean;
+}
+
 export const HIGHLIGHT_SWATCHES: Record<
   HighlightColor,
   { label: string; bgClass: string; badgeClass: string; ringClass: string }
@@ -78,6 +86,7 @@ const STORAGE_KEYS = {
   bookmarks: 'bgreek_bookmarks_v1',
   notes: 'bgreek_notes_v1',
   hover: 'bgreek_hover_settings_v1',
+  reader: 'bgreek_reader_settings_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -108,6 +117,14 @@ export function useStudyStore() {
       showStrong: true,
       showParsing: true,
       showMeaning: true,
+    }),
+  );
+
+  const [readerSettings, setReaderSettings] = useState<ReaderSettings>(() =>
+    readStorage(STORAGE_KEYS.reader, {
+      readingMode: 'verse',
+      fontSizeIndex: 1,
+      usePolytonicText: false,
     }),
   );
 
@@ -142,6 +159,14 @@ export function useStudyStore() {
       // Ignore storage quota errors
     }
   }, [hoverSettings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.reader, JSON.stringify(readerSettings));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [readerSettings]);
 
   const setVerseHighlight = (
     item: Omit<HighlightItem, 'updatedAt'>,
@@ -233,11 +258,33 @@ export function useStudyStore() {
     }));
   };
 
+  const setReadingMode = (readingMode: ReadingMode) => {
+    setReaderSettings((prev) => ({
+      ...prev,
+      readingMode,
+    }));
+  };
+
+  const setFontSizeIndex = (fontSizeIndex: number) => {
+    setReaderSettings((prev) => ({
+      ...prev,
+      fontSizeIndex,
+    }));
+  };
+
+  const togglePolytonicText = () => {
+    setReaderSettings((prev) => ({
+      ...prev,
+      usePolytonicText: !prev.usePolytonicText,
+    }));
+  };
+
   return {
     highlights,
     bookmarks,
     notes,
     hoverSettings,
+    readerSettings,
     setVerseHighlight,
     removeVerseHighlight,
     addBookmark,
@@ -246,5 +293,8 @@ export function useStudyStore() {
     saveNote,
     deleteNote,
     toggleHoverOption,
+    setReadingMode,
+    setFontSizeIndex,
+    togglePolytonicText,
   };
 }

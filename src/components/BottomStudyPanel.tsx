@@ -4,8 +4,6 @@ import {
   BookOpen,
   ChevronDown,
   ChevronUp,
-  Copy,
-  Check,
   Search,
   StickyNote,
   Trash2,
@@ -81,7 +79,6 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
   onDeleteNote,
 }) => {
   const [dictSearch, setDictSearch] = useState('');
-  const [copiedStrong, setCopiedStrong] = useState(false);
   const [colorFilter, setColorFilter] = useState<HighlightColor | 'all'>('all');
   const [noteDraft, setNoteDraft] = useState('');
 
@@ -111,18 +108,6 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
     () => Object.values(notes).sort((a, b) => b.updatedAt - a.updatedAt),
     [notes],
   );
-
-  const handleCopyStrongEntry = async () => {
-    if (!selectedWord) return;
-    const summary = `${selectedWord.polytonic} (${selectedWord.lemma}) — ${selectedWord.strongs}\n${selectedWord.parsingUk}\nЗначення: ${selectedWord.meaningUk}\n${selectedWord.definitionUk}`;
-    try {
-      await navigator.clipboard.writeText(summary);
-      setCopiedStrong(true);
-      window.setTimeout(() => setCopiedStrong(false), 1600);
-    } catch {
-      // Ignore clipboard error
-    }
-  };
 
   const renderEtymologyWithLinks = (etym: string) => {
     const parts = etym.split(/(G\d{1,4})/g);
@@ -348,8 +333,8 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      {selectedWord.lemma && (
+                    {selectedWord.lemma && (
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => onSearchInBible(selectedWord.lemma)}
@@ -357,25 +342,8 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                         >
                           Знайти в тексті
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleCopyStrongEntry}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE] transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        {copiedStrong ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-[#1E3A8A]" />
-                            <span>Скопійовано</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>Копіювати статтю</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-4">

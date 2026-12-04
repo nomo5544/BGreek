@@ -19,14 +19,14 @@ export const WordHoverCard: React.FC<WordHoverCardProps> = ({
     settings.showStrong || settings.showParsing || settings.showMeaning;
   if (!hasAnyEnabled) return null;
 
-  const cardWidth = 300;
+  const cardWidth = 360;
   const padding = 12;
   const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1200;
   const clampedLeft = Math.max(
     padding,
     Math.min(position.x - cardWidth / 2, viewportW - cardWidth - padding),
   );
-  const showBelow = position.y < 180;
+  const showBelow = position.y < 210;
 
   return (
     <div
@@ -37,7 +37,7 @@ export const WordHoverCard: React.FC<WordHoverCardProps> = ({
         transform: showBelow ? 'none' : 'translateY(-100%)',
         width: `${cardWidth}px`,
       }}
-      className="fixed z-50 pointer-events-none rounded-md border border-[#D6CEBE] bg-[#FBF9F5] p-3 shadow-lg text-left"
+      className="fixed z-50 pointer-events-none rounded-md border border-[#D6CEBE] bg-[#FBF9F5] p-3.5 shadow-lg text-left"
     >
       <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-[#E7E2D8]">
         <div className="flex items-baseline gap-2 min-w-0">
@@ -45,7 +45,7 @@ export const WordHoverCard: React.FC<WordHoverCardProps> = ({
             {analysis.polytonic}
           </span>
           {analysis.lemma && analysis.lemma !== analysis.polytonic && (
-            <span className="font-greek text-xs text-[#78716C] truncate">
+            <span className="font-greek text-sm text-[#78716C] truncate">
               ({analysis.lemma})
             </span>
           )}
@@ -57,17 +57,17 @@ export const WordHoverCard: React.FC<WordHoverCardProps> = ({
         )}
       </div>
 
-      <div className="mt-1.5 space-y-1">
+      <div className="mt-2 space-y-1.5">
         {settings.showMeaning && (
-          <p className="text-xs font-medium text-[#1C1917] leading-snug">
+          <p className="text-base font-medium text-[#1C1917] leading-snug">
             {analysis.meaningUk}
           </p>
         )}
         {settings.showParsing && (
-          <p className="text-[11px] text-[#57534E] leading-snug">
+          <p className="text-base text-[#44403C] leading-snug">
             {analysis.parsingUk}
             {analysis.rmac !== '—' && (
-              <span className="ml-1.5 text-[#78716C] font-mono text-[10px]">
+              <span className="ml-1.5 text-[#78716C] font-mono text-xs">
                 [{analysis.rmac}]
               </span>
             )}
