@@ -80,7 +80,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [chapterGridOpen, setChapterGridOpen] = useState<boolean>(false);
   const [expandedBookMenu, setExpandedBookMenu] = useState<string | null>(null);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
+  const [booksMenuOpen, setBooksMenuOpen] = useState<boolean>(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState<boolean>(false);
   const [aboutModalOpen, setAboutModalOpen] = useState<boolean>(false);
   const [isUpdatingApp, setIsUpdatingApp] = useState<boolean>(false);
@@ -196,6 +196,7 @@ export function App() {
         searchInputRef.current?.focus();
       }
       if (event.key === 'Escape') {
+        setBooksMenuOpen(false);
         setSettingsMenuOpen(false);
         setAboutModalOpen(false);
         setHighlightPickerVerse(null);
@@ -273,7 +274,7 @@ export function App() {
     setExpandedBookMenu(null);
     setHighlightedVerse(verse);
     setChapterGridOpen(false);
-    setMobileSidebarOpen(false);
+    setBooksMenuOpen(false);
     setSearchQuery('');
     setSelectionPopup(null);
     setHoveredWord(null);
@@ -462,15 +463,16 @@ export function App() {
             <button
               type="button"
               onClick={() => {
-                setMobileSidebarOpen((v) => {
+                setBooksMenuOpen((v) => {
                   if (!v) setExpandedBookMenu(null);
                   return !v;
                 });
               }}
+              aria-expanded={booksMenuOpen}
               aria-label="Відкрити зміст книг"
-              className="lg:hidden p-2 -ml-2 text-[#57534E] hover:text-[#1C1917] rounded-md transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 p-2 -ml-2 text-[#57534E] hover:text-[#1C1917] hover:bg-[#F1EDE4] rounded-md transition-colors cursor-pointer"
             >
-              {mobileSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              {booksMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
             <a
               href="#top"
@@ -675,26 +677,22 @@ export function App() {
 
       {/* Main Workspace */}
       <div className="flex-1 max-w-[1440px] w-full mx-auto flex relative">
-        {/* Mobile Sidebar Backdrop */}
-        {mobileSidebarOpen && (
+        {/* Books Menu Backdrop */}
+        {booksMenuOpen && (
           <div
-            onClick={() => setMobileSidebarOpen(false)}
-            className="fixed inset-0 z-30 bg-[#1C1917]/30 lg:hidden"
+            onClick={() => setBooksMenuOpen(false)}
+            className="fixed inset-0 z-30 bg-[#1C1917]/30"
           />
         )}
 
-        {/* Book Index Sidebar */}
+        {/* Book Index Dropdown / Drawer */}
         <aside
           aria-label="Книги Грецького Нового Завіту"
-          className={`fixed lg:sticky top-16 left-0 z-30 lg:z-10 h-[calc(100dvh-4rem)] ${
-            studyPanelOpen
-              ? 'lg:h-[calc(100dvh-22.75rem)]'
-              : 'lg:h-[calc(100dvh-6.75rem)]'
-          } w-72 shrink-0 bg-[#F7F4EE] lg:bg-transparent border-r border-[#E7E2D8] overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${
-            mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          className={`fixed top-16 left-0 z-30 h-[calc(100dvh-4rem)] w-72 sm:w-80 shrink-0 bg-[#F7F4EE] border-r border-[#E7E2D8] shadow-xl overflow-y-auto transition-transform duration-200 ${
+            booksMenuOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
           }`}
         >
-          <div className="p-5 sm:p-6 pb-16 lg:pb-8">
+          <div className="p-5 sm:p-6 pb-16">
             <div className="space-y-6">
               {CORPUS_SECTIONS.map((section) => {
                 const sectionBooks = BOOKS.filter((b) => b.section === section);
