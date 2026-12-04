@@ -183,9 +183,114 @@ export function normalizeGreek(input: string): string {
     .trim();
 }
 
+const BOOK_ALIASES: Record<string, string[]> = {
+  Matthew: ['мт', 'мф', 'мтф', 'мат', 'матв', 'матф', 'матвій', 'матвія', 'матфея', 'від матвія', 'від матфея', 'mt', 'mat', 'matt', 'matthew'],
+  Mark: ['мр', 'мк', 'мрк', 'мар', 'марк', 'марка', 'від марка', 'mk', 'mr', 'mrk', 'mark'],
+  Luke: ['лк', 'лук', 'лука', 'луки', 'від луки', 'lk', 'lu', 'luk', 'luke'],
+  John: ['ів', 'ін', 'іо', 'іоан', 'іоана', 'іван', 'івана', 'від івана', 'йоан', 'йоана', 'jn', 'joh', 'jhn', 'john'],
+  Acts: ['дії', 'діян', 'діяння', 'дії ап', 'дії апостолів', 'дн', 'ді', 'дія', 'ac', 'act', 'acts'],
+  Romans: ['рим', 'римл', 'римлян', 'до римлян', 'рм', 'rm', 'rom', 'romans'],
+  '1 Corinthians': ['1кор', '1 кор', '1к', '1 к', '1корінтян', '1 корінтян', '1 коринтян', '1 коринфян', '1 до коринтян', '1 до коринфян', '1cor', '1 cor', '1 corinthians'],
+  '2 Corinthians': ['2кор', '2 кор', '2к', '2 к', '2корінтян', '2 корінтян', '2 коринтян', '2 коринфян', '2 до коринтян', '2 до коринфян', '2cor', '2 cor', '2 corinthians'],
+  Galatians: ['гал', 'галат', 'галатів', 'галатян', 'до галатів', 'гл', 'ga', 'gal', 'galatians'],
+  Ephesians: ['еф', 'ефес', 'ефесян', 'до ефесян', 'єф', 'ep', 'eph', 'ephesians'],
+  Philippians: ['флп', 'філ', 'фил', 'фп', 'филип', 'филипян', 'филип’ян', 'філіп', 'філіп’ян', 'філіппійців', 'до филипян', 'до филип’ян', 'до филип’ян', 'ph', 'php', 'phil', 'philippians'],
+  Colossians: ['кол', 'колос', 'колосян', 'до колосян', 'кл', 'co', 'col', 'colossians'],
+  '1 Thessalonians': ['1сол', '1 сол', '1сл', '1 сл', '1солунян', '1 солунян', '1 до солунян', '1фес', '1 фес', '1фс', '1 фессалонікійців', '1th', '1 thess', '1 thessalonians'],
+  '2 Thessalonians': ['2сол', '2 сол', '2сл', '2 сл', '2солунян', '2 солунян', '2 до солунян', '2фес', '2 фес', '2фс', '2 фессалонікійців', '2th', '2 thess', '2 thessalonians'],
+  '1 Timothy': ['1тим', '1 тим', '1тм', '1 тм', '1тимофія', '1 тимофія', '1 тимофея', '1 до тимофія', '1ti', '1 tim', '1 timothy'],
+  '2 Timothy': ['2тим', '2 тим', '2тм', '2 тм', '2тимофія', '2 тимофія', '2 тимофея', '2 до тимофія', '2ti', '2 tim', '2 timothy'],
+  Titus: ['тит', 'тита', 'до тита', 'тт', 'ti', 'tit', 'titus'],
+  Philemon: ['флм', 'філм', 'фм', 'филимон', 'филимона', 'філімона', 'до филимона', 'phm', 'philem', 'philemon'],
+  Hebrews: ['євр', 'евр', 'єв', 'євреїв', 'евреїв', 'до євреїв', 'heb', 'hebrews'],
+  James: ['як', 'яків', 'якова', 'яков', 'послання якова', 'иак', 'jas', 'jam', 'james'],
+  '1 Peter': ['1пет', '1 пет', '1пт', '1 пт', '1петр', '1петра', '1 петра', '1 послання петра', '1pe', '1 pet', '1 peter'],
+  '2 Peter': ['2пет', '2 пет', '2пт', '2 пт', '2петр', '2петра', '2 петра', '2 послання петра', '2pe', '2 pet', '2 peter'],
+  '1 John': ['1ів', '1 ів', '1ін', '1 ін', '1іо', '1 іо', '1іван', '1івана', '1 івана', '1 послання івана', '1jn', '1 jn', '1 john'],
+  '2 John': ['2ів', '2 ів', '2ін', '2 ін', '2іо', '2 іо', '2іван', '2івана', '2 івана', '2 послання івана', '2jn', '2 jn', '2 john'],
+  '3 John': ['3ів', '3 ів', '3ін', '3 ін', '3іо', '3 іо', '3іван', '3івана', '3 івана', '3 послання івана', '3jn', '3 jn', '3 john'],
+  Jude: ['юд', 'юда', 'юди', 'послання юди', 'иуд', 'jud', 'jude'],
+  Revelation: ['об', 'обяв', 'обявлення', 'об’яв', 'об’явлення', 'одкр', 'одкров', 'одкровення', 'откр', 'ап', 'апок', 'апокаліпсис', 'rev', 'revelation'],
+};
+
+function cleanAlias(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/['’ʼ`.]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function matchBooksByPrefix(rawBookPart: string): string[] {
+  const cleaned = cleanAlias(rawBookPart);
+  if (!cleaned) return [];
+  const compact = cleaned.replace(/\s+/g, '');
+
+  const exactMatches: string[] = [];
+  for (const [bookName, aliases] of Object.entries(BOOK_ALIASES)) {
+    for (const alias of aliases) {
+      const aClean = cleanAlias(alias);
+      if (aClean === cleaned || aClean.replace(/\s+/g, '') === compact) {
+        exactMatches.push(bookName);
+        break;
+      }
+    }
+  }
+  if (exactMatches.length > 0) return exactMatches;
+
+  const prefixMatches: string[] = [];
+  if (compact.length >= 2) {
+    for (const [bookName, aliases] of Object.entries(BOOK_ALIASES)) {
+      const hit = aliases.some((alias) => {
+        const aClean = cleanAlias(alias);
+        return aClean.startsWith(cleaned) || aClean.replace(/\s+/g, '').startsWith(compact);
+      });
+      if (hit) prefixMatches.push(bookName);
+    }
+  }
+  return prefixMatches;
+}
+
 export function searchVerses(query: string, limit = 100): { results: SearchResult[]; totalMatches: number } {
   const trimmed = query.trim();
   if (!trimmed) return { results: [], totalMatches: 0 };
+
+  // Structured reference parsing:
+  // Supports "ів 3:16", "ів 3 16", "ів 3.16", "мат. 5.3", "1 кор 13 4", "1. кор 13.4", "об 21", "1ів 4.8"
+  const refMatch = trimmed.match(
+    /^([1-3]?(?:\.?\s*)?[^\d\s.:,]+(?:\s+[^\d\s.:,]+)*)\.?\s*(\d+)(?:[\s:.,]+(\d+))?$/,
+  );
+
+  if (refMatch) {
+    const [, bookQuery, chapStr, verseStr] = refMatch;
+    const matchedBooks = matchBooksByPrefix(bookQuery);
+    if (matchedBooks.length > 0) {
+      const targetChapter = Number(chapStr);
+      const targetVerse = verseStr ? Number(verseStr) : null;
+      const matches: SearchResult[] = [];
+      let totalMatches = 0;
+
+      for (const entry of parsedVerses) {
+        if (
+          matchedBooks.includes(entry.book) &&
+          entry.chapter === targetChapter &&
+          (targetVerse === null || entry.verse === targetVerse)
+        ) {
+          totalMatches += 1;
+          if (matches.length < limit) {
+            matches.push({
+              ...entry,
+              bookIndex: bookIndexLookup.get(entry.book) ?? 1,
+            });
+          }
+        }
+      }
+
+      if (totalMatches > 0) {
+        return { results: matches, totalMatches };
+      }
+    }
+  }
 
   const normalizedQuery = normalizeGreek(trimmed);
   const lowerRefQuery = trimmed.toLowerCase();

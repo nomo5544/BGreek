@@ -3,6 +3,7 @@ import {
   BookMarked,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -78,6 +79,7 @@ export function App() {
   const [usePolytonicText, setUsePolytonicText] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [chapterGridOpen, setChapterGridOpen] = useState<boolean>(false);
+  const [expandedBookMenu, setExpandedBookMenu] = useState<string | null>('Matthew');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -259,6 +261,7 @@ export function App() {
   const navigateTo = (bookName: string, chapter: number, verse: number | null = null) => {
     setSelectedBook(bookName);
     setSelectedChapter(chapter);
+    setExpandedBookMenu(bookName);
     setHighlightedVerse(verse);
     setChapterGridOpen(false);
     setMobileSidebarOpen(false);
@@ -480,10 +483,10 @@ export function App() {
               onClick={() => setSettingsMenuOpen((v) => !v)}
               aria-expanded={settingsMenuOpen}
               aria-haspopup="menu"
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md bg-[#1E3A8A] text-white hover:bg-[#172D6B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F1EDE4] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Меню і ховер</span>
+              <span>Меню</span>
             </button>
 
             {settingsMenuOpen && (
@@ -493,7 +496,7 @@ export function App() {
               >
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-[#78716C] mb-2">
-                    Підказка при наведенні (Hover)
+                    Підказка при наведенні
                   </p>
                   <div className="space-y-2">
                     <label className="flex items-center justify-between gap-2 text-xs text-[#1C1917] cursor-pointer">
@@ -610,27 +613,57 @@ export function App() {
                     <ul className="space-y-0.5">
                       {sectionBooks.map((book) => {
                         const isSelected = !isSearching && book.name === currentBook.name;
+                        const isExpanded = expandedBookMenu === book.name;
                         return (
                           <li key={book.name}>
                             <button
                               type="button"
-                              onClick={() => navigateTo(book.name, 1)}
+                              aria-expanded={isExpanded}
+                              onClick={() =>
+                                setExpandedBookMenu((prev) =>
+                                  prev === book.name ? null : book.name,
+                                )
+                              }
                               className={`w-full flex items-center justify-between px-2.5 py-2 text-sm rounded-md transition-colors text-left cursor-pointer ${
                                 isSelected
                                   ? 'bg-[#EBE6DF] text-[#1E3A8A] font-semibold'
                                   : 'text-[#292524] hover:bg-[#F1EDE4]'
                               }`}
                             >
-                              <span className="truncate">
-                                <span className="text-xs text-[#78716C] tabular-nums mr-2">
-                                  {String(book.index).padStart(2, '0')}.
-                                </span>
-                                {book.nameUk}
-                              </span>
-                              <span className="text-xs text-[#78716C] tabular-nums ml-2 shrink-0">
-                                {book.chapters.length} р.
-                              </span>
+                              <span className="truncate">{book.nameUk}</span>
+                              <ChevronDown
+                                className={`w-3.5 h-3.5 shrink-0 ml-2 text-[#78716C] transition-transform duration-150 ${
+                                  isExpanded ? 'rotate-180 text-[#1E3A8A]' : ''
+                                }`}
+                              />
                             </button>
+                            {isExpanded && (
+                              <div
+                                aria-label={`Розділи книги ${book.nameUk}`}
+                                className="grid grid-cols-5 gap-1 pt-1.5 pb-2 pl-2 pr-1"
+                              >
+                                {book.chapters.map((ch) => {
+                                  const isActiveChapter =
+                                    !isSearching &&
+                                    book.name === currentBook.name &&
+                                    ch === selectedChapter;
+                                  return (
+                                    <button
+                                      key={ch}
+                                      type="button"
+                                      onClick={() => navigateTo(book.name, ch)}
+                                      className={`py-1 text-xs font-medium rounded border tabular-nums transition-colors cursor-pointer ${
+                                        isActiveChapter
+                                          ? 'bg-[#1E3A8A] border-[#1E3A8A] text-white'
+                                          : 'bg-white border-[#E7E2D8] text-[#292524] hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
+                                      }`}
+                                    >
+                                      {ch}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </li>
                         );
                       })}
@@ -657,7 +690,7 @@ export function App() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Пошук у грецькому тексті або посилання (напр. λογος, αγαπη, Івана 3:16) — натисніть /"
+                  placeholder="Пошук у грецькому тексті або посилання (напр. λογος, ів 3 16, мат. 5.3, об 21) — натисніть /"
                   aria-label="Пошук у тексті або за посиланням"
                   className="w-full pl-10 pr-10 py-2.5 text-sm bg-white border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1E3A8A] transition-colors"
                 />
@@ -706,7 +739,9 @@ export function App() {
                       <span className="font-greek text-[#1C1917]">θεος</span>,{' '}
                       <span className="font-greek text-[#1C1917]">χριστος</span>,{' '}
                       <span className="font-greek text-[#1C1917]">πιστις</span>) або посилання
-                      на зразок <span className="text-[#1C1917]">До римлян 8:28</span>.
+                      на зразок <span className="text-[#1C1917]">ів 3 16</span>,{' '}
+                      <span className="text-[#1C1917]">мат. 5.3</span> чи{' '}
+                      <span className="text-[#1C1917]">об 21:4</span>.
                     </p>
                   </div>
                 ) : (
