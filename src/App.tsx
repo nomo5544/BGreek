@@ -20,23 +20,29 @@ import { version as APP_VERSION } from '../package.json';
 import {
   BOOKS,
   CORPUS_SECTIONS,
-  CorpusSection,
   SECTION_LABELS_UK,
+  SearchResult,
   VerseEntry,
+  countWordOccurrences,
   getAdjacentChapter,
   getBookInfo,
   getChapterVerses,
   normalizeGreek,
+  searchExactGreekWord,
   searchVerses,
+  searchVersesByIndices,
 } from './data/bible';
 import {
   BookTokensMap,
   StrongsEntry,
   WordAnalysis,
   buildWordAnalysis,
+  countStrongInBookTokens,
   loadBookTokens,
   loadRmacDictionary,
   loadStrongsDictionary,
+  loadStrongsVerses,
+  loadWordFrequencies,
   lookupStrongByCode,
 } from './data/lexicon';
 import {
@@ -44,7 +50,11 @@ import {
   HighlightColor,
   useStudyStore,
 } from './hooks/useStudyStore';
-import { BottomStudyPanel, StudyPanelTab } from './components/BottomStudyPanel';
+import {
+  BottomStudyPanel,
+  FrequencyScope,
+  StudyPanelTab,
+} from './components/BottomStudyPanel';
 import { WordHoverCard } from './components/WordHoverCard';
 import {
   OfflineIndicator,
@@ -54,14 +64,50 @@ import {
 
 const FONT_MIN = 14;
 const FONT_MAX = 32;
+const SESSION_STORAGE_KEY = 'bgreek_last_session_v1';
+const SCROLL_STORAGE_KEY = 'bgreek_scroll_y_v1';
 
-const SECTION_FIRST_BOOK: Record<CorpusSection, string> = {
-  Gospels: 'Matthew',
-  History: 'Acts',
-  'Pauline Epistles': 'Romans',
-  'General Epistles': 'James',
-  Prophecy: 'Revelation',
-};
+interface SavedSessionData {
+  selectedBook?: string;
+  selectedChapter?: number;
+  highlightedVerse?: number | null;
+  searchQuery?: string;
+  searchStrongCode?: string | null;
+  searchExactWord?: string | null;
+  studyPanelOpen?: boolean;
+  studyTab?: StudyPanelTab;
+  selectedWord?: WordAnalysis | null;
+  selectedStrongCode?: string | null;
+  activeVerseForNote?: VerseEntry | null;
+  frequencyScope?: FrequencyScope;
+}
+
+function readLastSession(): SavedSessionData {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (raw) {
+      return JSON.parse(raw) as SavedSessionData;
+    }
+  } catch {}
+  return {};
+}
+
+function readSavedScrollY(): number | null {
+  try {
+    const raw = localStorage.getItem(SCROLL_STORAGE_KEY);
+    if (raw !== null) {
+      const val = Number(raw);
+      if (Number.isFinite(val) && val >= 0) return val;
+    }
+  } catch {}
+  return null;
+}
+
+function writeSavedScrollY(y: number) {
+  try {
+    localStorage.setItem(SCROLL_STORAGE_KEY, String(Math.max(0, Math.round(y))));
+  } catch {}
+}
 
 interface SelectionPopupState {
   text: string;
@@ -71,44 +117,43 @@ interface SelectionPopupState {
 }
 
 export function App() {
+  const initialSession = useMemo(() => readLastSession(), []);
+
   const [selectedBook, setSelectedBook] = useState<string>(() => {
-    try {
-      const raw = localStorage.getItem('bgreek_last_session_v1');
-      if (raw) {
-        const data = JSON.parse(raw);
-        if (typeof data.selectedBook === 'string' && BOOKS.some((b) => b.name === data.selectedBook)) {
-          return data.selectedBook;
-        }
-      }
-    } catch {}
+    if (
+      typeof initialSession.selectedBook === 'string' &&
+      BOOKS.some((b) => b.name === initialSession.selectedBook)
+    ) {
+      return initialSession.selectedBook;
+    }
     return 'Matthew';
   });
   const [selectedChapter, setSelectedChapter] = useState<number>(() => {
-    try {
-      const raw = localStorage.getItem('bgreek_last_session_v1');
-      if (raw) {
-        const data = JSON.parse(raw);
-        if (typeof data.selectedChapter === 'number') {
-          return data.selectedChapter;
-        }
-      }
-    } catch {}
+    if (typeof initialSession.selectedChapter === 'number') {
+      return initialSession.selectedChapter;
+    }
     return 1;
   });
   const [highlightedVerse, setHighlightedVerse] = useState<number | null>(() => {
-    try {
-      const raw = localStorage.getItem('bgreek_last_session_v1');
-      if (raw) {
-        const data = JSON.parse(raw);
-        if (typeof data.highlightedVerse === 'number') {
-          return data.highlightedVerse;
-        }
-      }
-    } catch {}
+    if (typeof initialSession.highlightedVerse === 'number') {
+      return initialSession.highlightedVerse;
+    }
     return null;
   });
 
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>(() =>
+    typeof initialSession.searchQuery === 'string' ? initialSession.searchQuery : '',
+  );
+  const [searchStrongCode, setSearchStrongCode] = useState<string | null>(() =>
+    typeof initialSession.searchStrongCode === 'string'
+      ? initialSession.searchStrongCode
+      : null,
+  );
+  const [searchExactWord, setSearchExactWord] = useState<string | null>(() =>
+    typeof initialSession.searchExactWord === 'string'
+      ? initialSession.searchExactWord
+      : null,
+  );
   const [chapterGridOpen, setChapterGridOpen] = useState<boolean>(false);
   const [expandedBookMenu, setExpandedBookMenu] = useState<string | null>(null);
   const [booksMenuOpen, setBooksMenuOpen] = useState<boolean>(false);
@@ -123,7 +168,10 @@ export function App() {
   // Lexicon & Morphological state
   const [strongsDict, setStrongsDict] = useState<Record<string, StrongsEntry> | null>(null);
   const [rmacDict, setRmacDict] = useState<Record<string, string> | null>(null);
+  const [wordFrequencies, setWordFrequencies] = useState<Record<string, number> | null>(null);
+  const [strongsVerses, setStrongsVerses] = useState<Record<string, number[]> | null>(null);
   const [bookTokens, setBookTokens] = useState<BookTokensMap>({});
+  const [searchBookTokens, setSearchBookTokens] = useState<Record<string, BookTokensMap>>({});
 
   // Hover tooltip state
   const [hoveredWord, setHoveredWord] = useState<{
@@ -132,36 +180,52 @@ export function App() {
   } | null>(null);
 
   // Bottom Study Panel state
-  const [studyPanelOpen, setStudyPanelOpen] = useState<boolean>(() => {
-    try {
-      const raw = localStorage.getItem('bgreek_last_session_v1');
-      if (raw) {
-        const data = JSON.parse(raw);
-        return typeof data.studyPanelOpen === 'boolean' ? data.studyPanelOpen : false;
-      }
-    } catch {}
-    return false;
-  });
+  const [studyPanelOpen, setStudyPanelOpen] = useState<boolean>(() =>
+    typeof initialSession.studyPanelOpen === 'boolean' ? initialSession.studyPanelOpen : false,
+  );
   const [studyTab, setStudyTab] = useState<StudyPanelTab>(() => {
-    try {
-      const raw = localStorage.getItem('bgreek_last_session_v1');
-      if (raw) {
-        const data = JSON.parse(raw);
-        if (['dictionary', 'bookmarks', 'notes'].includes(data.studyTab)) {
-          return data.studyTab;
-        }
-      }
-    } catch {}
+    if (
+      initialSession.studyTab === 'dictionary' ||
+      initialSession.studyTab === 'bookmarks' ||
+      initialSession.studyTab === 'notes'
+    ) {
+      return initialSession.studyTab;
+    }
     return 'dictionary';
   });
-  const [selectedWord, setSelectedWord] = useState<WordAnalysis | null>(null);
-  const [activeVerseForNote, setActiveVerseForNote] = useState<VerseEntry | null>(null);
+  const [selectedWord, setSelectedWord] = useState<WordAnalysis | null>(() => {
+    if (
+      initialSession.selectedWord &&
+      typeof initialSession.selectedWord === 'object' &&
+      typeof initialSession.selectedWord.polytonic === 'string'
+    ) {
+      return initialSession.selectedWord;
+    }
+    return null;
+  });
+  const [activeVerseForNote, setActiveVerseForNote] = useState<VerseEntry | null>(() => {
+    if (
+      initialSession.activeVerseForNote &&
+      typeof initialSession.activeVerseForNote === 'object' &&
+      typeof initialSession.activeVerseForNote.key === 'string'
+    ) {
+      return initialSession.activeVerseForNote;
+    }
+    return null;
+  });
+  const [frequencyScope, setFrequencyScope] = useState<FrequencyScope>(() =>
+    initialSession.frequencyScope === 'book' ? 'book' : 'all',
+  );
 
   // Text selection popup state
   const [selectionPopup, setSelectionPopup] = useState<SelectionPopupState | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
+  const hasRestoredScrollRef = useRef(false);
+  const pendingScrollRestoreRef = useRef<number | null>(readSavedScrollY());
+  const shouldScrollToHighlightedVerseRef = useRef(false);
+  const legacyStrongRestoredRef = useRef(false);
 
   const {
     highlights,
@@ -204,10 +268,30 @@ export function App() {
     [currentBook.name, selectedChapter],
   );
 
-  const searchOutput = useMemo(
-    () => searchVerses(searchQuery, 100),
-    [searchQuery],
-  );
+  const searchOutput = useMemo(() => {
+    const bookFilter = frequencyScope === 'book' ? currentBook.name : undefined;
+    if (searchStrongCode) {
+      if (!strongsVerses) {
+        return { results: [] as SearchResult[], totalMatches: 0 };
+      }
+      return searchVersesByIndices(
+        strongsVerses[searchStrongCode] ?? [],
+        300,
+        bookFilter,
+      );
+    }
+    if (searchExactWord) {
+      return searchExactGreekWord(searchExactWord, 300, bookFilter);
+    }
+    return searchVerses(searchQuery, 200, bookFilter);
+  }, [
+    searchQuery,
+    searchStrongCode,
+    searchExactWord,
+    strongsVerses,
+    frequencyScope,
+    currentBook.name,
+  ]);
 
   const currentFont = useMemo(() => {
     const size = fontSizeIndex;
@@ -217,49 +301,86 @@ export function App() {
     };
   }, [fontSizeIndex]);
 
-  // Save last session state (book, chapter, verse, study panel open/tab, selected word Strong's code, fontSizeIndex)
+  const wordFreqTotal = useMemo(() => {
+    if (!selectedWord) return null;
+    if (selectedWord.strongs && selectedWord.strongs !== '—') {
+      if (!wordFrequencies) return null;
+      return wordFrequencies[selectedWord.strongs] ?? 0;
+    }
+    return countWordOccurrences(selectedWord.rawWord);
+  }, [selectedWord, wordFrequencies]);
+
+  const wordFreqInBook = useMemo(() => {
+    if (!selectedWord) return null;
+    if (selectedWord.strongs && selectedWord.strongs !== '—') {
+      if (Object.keys(bookTokens).length === 0) return null;
+      return countStrongInBookTokens(selectedWord.strongs, bookTokens);
+    }
+    return countWordOccurrences(selectedWord.rawWord, currentBook.name);
+  }, [selectedWord, bookTokens, currentBook.name]);
+
+  // Save last session state accurately
   useEffect(() => {
     try {
-      const payload = {
+      const payload: SavedSessionData = {
         selectedBook,
         selectedChapter,
         highlightedVerse,
+        searchQuery,
+        searchStrongCode,
+        searchExactWord,
         studyPanelOpen,
         studyTab,
-        fontSizeIndex,
-        selectedStrongCode: selectedWord?.strongs && selectedWord.strongs !== '—' ? selectedWord.strongs : null,
+        selectedWord,
+        selectedStrongCode:
+          selectedWord?.strongs && selectedWord.strongs !== '—'
+            ? selectedWord.strongs
+            : initialSession.selectedStrongCode ?? null,
+        activeVerseForNote,
+        frequencyScope,
       };
-      localStorage.setItem('bgreek_last_session_v1', JSON.stringify(payload));
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
     } catch {}
-  }, [selectedBook, selectedChapter, highlightedVerse, studyPanelOpen, studyTab, fontSizeIndex, selectedWord]);
+  }, [
+    selectedBook,
+    selectedChapter,
+    highlightedVerse,
+    searchQuery,
+    searchStrongCode,
+    searchExactWord,
+    studyPanelOpen,
+    studyTab,
+    selectedWord,
+    activeVerseForNote,
+    frequencyScope,
+    initialSession.selectedStrongCode,
+  ]);
 
-  // Restore selectedWord dictionary entry if a strong code was saved in last session
+  // Backward-compatible fallback if an older session saved only selectedStrongCode
   useEffect(() => {
-    if (strongsDict && !selectedWord && studyPanelOpen && studyTab === 'dictionary') {
-      try {
-        const raw = localStorage.getItem('bgreek_last_session_v1');
-        if (raw) {
-          const data = JSON.parse(raw);
-          if (typeof data.selectedStrongCode === 'string' && data.selectedStrongCode) {
-            const hit = lookupStrongByCode(data.selectedStrongCode, strongsDict);
-            if (hit) {
-              const analysis = buildWordAnalysis(
-                hit.entry.l,
-                [hit.code, '—', hit.entry.l],
-                strongsDict,
-                rmacDict,
-                `${selectedBook} ${selectedChapter}:1`,
-                0,
-              );
-              setSelectedWord(analysis);
-            }
-          }
-        }
-      } catch {}
+    if (
+      !legacyStrongRestoredRef.current &&
+      strongsDict &&
+      !selectedWord &&
+      initialSession.selectedStrongCode
+    ) {
+      legacyStrongRestoredRef.current = true;
+      const hit = lookupStrongByCode(initialSession.selectedStrongCode, strongsDict);
+      if (hit) {
+        const analysis = buildWordAnalysis(
+          hit.entry.l,
+          [hit.code, '—', hit.entry.l],
+          strongsDict,
+          rmacDict,
+          `${selectedBook} ${selectedChapter}:1`,
+          0,
+        );
+        setSelectedWord(analysis);
+      }
     }
-  }, [strongsDict, rmacDict, selectedBook, selectedChapter, studyPanelOpen, studyTab, selectedWord]);
+  }, [strongsDict, rmacDict, selectedWord, initialSession.selectedStrongCode, selectedBook, selectedChapter]);
 
-  // Load Strong's & RMAC dictionaries once
+  // Load Strong's, RMAC dictionaries, word frequency map, and Strong's verse index once
   useEffect(() => {
     let active = true;
     loadStrongsDictionary()
@@ -267,6 +388,12 @@ export function App() {
       .catch(() => {});
     loadRmacDictionary()
       .then((d) => active && setRmacDict(d))
+      .catch(() => {});
+    loadWordFrequencies()
+      .then((d) => active && setWordFrequencies(d))
+      .catch(() => {});
+    loadStrongsVerses()
+      .then((d) => active && setStrongsVerses(d))
       .catch(() => {});
     return () => {
       active = false;
@@ -283,6 +410,44 @@ export function App() {
       active = false;
     };
   }, [currentBook.slug]);
+
+  // Load book tokens for books shown in search results (for Strong's/polytonic highlighting)
+  useEffect(() => {
+    if (!isSearching || searchOutput.results.length === 0) return;
+    if (!searchStrongCode && !searchExactWord && !usePolytonicText) return;
+
+    const slugsToLoad = new Set<string>();
+    for (const item of searchOutput.results) {
+      const info = getBookInfo(item.book);
+      if (info && !searchBookTokens[info.slug]) {
+        slugsToLoad.add(info.slug);
+      }
+    }
+    if (slugsToLoad.size === 0) return;
+
+    let active = true;
+    Promise.all(
+      Array.from(slugsToLoad).map(async (slug) => {
+        const tokens = await loadBookTokens(slug);
+        return [slug, tokens] as const;
+      }),
+    )
+      .then((entries) => {
+        if (!active) return;
+        setSearchBookTokens((prev) => {
+          const next = { ...prev };
+          for (const [slug, tokens] of entries) {
+            next[slug] = tokens;
+          }
+          return next;
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [isSearching, searchOutput.results, searchStrongCode, searchExactWord, usePolytonicText, searchBookTokens]);
 
   // Keyboard shortcut '/' to focus search
   useEffect(() => {
@@ -319,9 +484,68 @@ export function App() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [settingsMenuOpen]);
 
-  // Scroll highlighted verse into view
+  // Restore exact scroll position on initial load and persist scroll changes continuously
   useEffect(() => {
-    if (highlightedVerse === null) return;
+    const targetY = pendingScrollRestoreRef.current;
+    let timer1: number | undefined;
+    let rafId: number | undefined;
+
+    if (targetY !== null && targetY > 0) {
+      rafId = window.requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+        timer1 = window.setTimeout(() => {
+          window.scrollTo({ top: targetY, behavior: 'auto' });
+          hasRestoredScrollRef.current = true;
+          pendingScrollRestoreRef.current = null;
+        }, 90);
+      });
+    } else {
+      rafId = window.requestAnimationFrame(() => {
+        hasRestoredScrollRef.current = true;
+        pendingScrollRestoreRef.current = null;
+      });
+    }
+
+    let scrollSaveTimeout: number | undefined;
+    const handleScroll = () => {
+      if (!hasRestoredScrollRef.current) return;
+      if (scrollSaveTimeout) window.clearTimeout(scrollSaveTimeout);
+      scrollSaveTimeout = window.setTimeout(() => {
+        writeSavedScrollY(window.scrollY);
+      }, 100);
+    };
+
+    const handleImmediateSave = () => {
+      if (!hasRestoredScrollRef.current) return;
+      writeSavedScrollY(window.scrollY);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        handleImmediateSave();
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('pagehide', handleImmediateSave);
+    window.addEventListener('beforeunload', handleImmediateSave);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (timer1) window.clearTimeout(timer1);
+      if (scrollSaveTimeout) window.clearTimeout(scrollSaveTimeout);
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('pagehide', handleImmediateSave);
+      window.removeEventListener('beforeunload', handleImmediateSave);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
+
+  // Scroll highlighted verse into view only when explicitly navigating to a verse
+  useEffect(() => {
+    if (!shouldScrollToHighlightedVerseRef.current || highlightedVerse === null) return;
+    shouldScrollToHighlightedVerseRef.current = false;
     const el = document.getElementById(`verse-${highlightedVerse}`);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -369,6 +593,7 @@ export function App() {
   };
 
   const navigateTo = (bookName: string, chapter: number, verse: number | null = null) => {
+    shouldScrollToHighlightedVerseRef.current = verse !== null;
     setSelectedBook(bookName);
     setSelectedChapter(chapter);
     setExpandedBookMenu(null);
@@ -376,18 +601,27 @@ export function App() {
     setChapterGridOpen(false);
     setBooksMenuOpen(false);
     setSearchQuery('');
+    setSearchStrongCode(null);
+    setSearchExactWord(null);
     setSelectionPopup(null);
     setHoveredWord(null);
     if (verse === null) {
+      writeSavedScrollY(0);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
-  const handleSelectSection = (section: CorpusSection) => {
-    const firstBook = SECTION_FIRST_BOOK[section];
-    if (firstBook) {
-      navigateTo(firstBook, 1);
-    }
+  const handleScrollToChapterStart = () => {
+    setSearchQuery('');
+    setSearchStrongCode(null);
+    setSearchExactWord(null);
+    setChapterGridOpen(false);
+    setBooksMenuOpen(false);
+    setSettingsMenuOpen(false);
+    setHighlightedVerse(null);
+    setSelectionPopup(null);
+    writeSavedScrollY(0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCopyText = async (text: string, key: string) => {
@@ -513,6 +747,57 @@ export function App() {
     );
   };
 
+  const renderSearchResultText = (item: SearchResult) => {
+    const info = getBookInfo(item.book);
+    const tokensMap = info ? searchBookTokens[info.slug] : undefined;
+    const cvKey = `${item.chapter}:${item.verse}`;
+    const tuples = tokensMap?.[cvKey];
+
+    if (searchStrongCode && tuples) {
+      const words = item.text.split(' ');
+      return words.map((rawWord, idx) => {
+        const displayWord = usePolytonicText && tuples[idx]?.[2] ? tuples[idx][2] : rawWord;
+        const isMatch = tuples[idx]?.[0] === searchStrongCode;
+        return (
+          <span key={`${item.key}-sw-${idx}`}>
+            {isMatch ? (
+              <mark className="bg-[#1E3A8A]/12 text-[#1E3A8A] rounded-xs px-0.5 font-semibold">
+                {displayWord}
+              </mark>
+            ) : (
+              displayWord
+            )}
+            {idx < words.length - 1 ? ' ' : ''}
+          </span>
+        );
+      });
+    }
+
+    if (searchExactWord) {
+      const target = normalizeGreek(searchExactWord).replace(/[^\p{L}\p{N}]/gu, '');
+      const words = item.text.split(' ');
+      return words.map((rawWord, idx) => {
+        const displayWord = usePolytonicText && tuples?.[idx]?.[2] ? tuples[idx][2] : rawWord;
+        const normWord = normalizeGreek(rawWord).replace(/[^\p{L}\p{N}]/gu, '');
+        const isMatch = target.length > 0 && normWord === target;
+        return (
+          <span key={`${item.key}-ew-${idx}`}>
+            {isMatch ? (
+              <mark className="bg-[#1E3A8A]/12 text-[#1E3A8A] rounded-xs px-0.5 font-semibold">
+                {displayWord}
+              </mark>
+            ) : (
+              displayWord
+            )}
+            {idx < words.length - 1 ? ' ' : ''}
+          </span>
+        );
+      });
+    }
+
+    return highlightSearchMatch(item.text, searchQuery);
+  };
+
   const renderInteractiveWords = (verse: VerseEntry) => {
     const words = verse.text.split(' ');
     const cvKey = `${verse.chapter}:${verse.verse}`;
@@ -555,11 +840,11 @@ export function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
-      {/* Top Bar Contract: 3 zones, single row */}
+      {/* Top Bar: Book/Chapter (scrolls to start) + Prev / Search / Next + Menu */}
       <header className="sticky top-0 z-40 bg-[#FBF9F5]/95 backdrop-blur-xs border-b border-[#E7E2D8]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand wordmark */}
-          <div className="flex items-center gap-3 shrink-0">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 py-2 md:py-0 md:h-16 flex flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-4">
+          {/* Left: Books Drawer Toggle + Current Book & Chapter (scrolls to chapter start) */}
+          <div className="order-1 flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0 max-w-[68%] md:max-w-[240px] lg:max-w-[290px]">
             <button
               type="button"
               onClick={() => {
@@ -570,54 +855,98 @@ export function App() {
               }}
               aria-expanded={booksMenuOpen}
               aria-label="Відкрити зміст книг"
-              className="inline-flex items-center gap-1.5 p-2 -ml-2 text-[#57534E] hover:text-[#1C1917] hover:bg-[#F1EDE4] rounded-md transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 p-2 -ml-1.5 text-[#57534E] hover:text-[#1C1917] hover:bg-[#F1EDE4] rounded-md transition-colors cursor-pointer shrink-0"
             >
               {booksMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <a
-              href="#top"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('Matthew', 1);
-              }}
-              className="font-display text-2xl font-semibold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0"
+            <button
+              type="button"
+              onClick={handleScrollToChapterStart}
+              title="Перейти на початок розділу"
+              className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#1C1917] hover:text-[#1E3A8A] transition-colors truncate text-left cursor-pointer"
             >
-              BGreek
-            </a>
+              {currentBook.nameUk} {selectedChapter}
+            </button>
           </div>
 
-          {/* Zone 2: Single-line section navigation links */}
-          <nav
-            aria-label="Розділи Нового Завіту"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-[#57534E]"
-          >
-            {CORPUS_SECTIONS.map((section) => {
-              const isActive = !isSearching && currentBook.section === section;
-              return (
-                <button
-                  key={section}
-                  type="button"
-                  onClick={() => handleSelectSection(section)}
-                  className={`whitespace-nowrap shrink-0 py-1 border-b transition-colors cursor-pointer ${
-                    isActive
-                      ? 'text-[#1E3A8A] border-[#1E3A8A]'
-                      : 'border-transparent hover:text-[#1C1917] hover:border-[#D6CEBE]'
-                  }`}
-                >
-                  {SECTION_LABELS_UK[section]}
-                </button>
-              );
-            })}
-          </nav>
+          {/* Center: Prev Chapter + Search Input + Next Chapter */}
+          <div className="order-3 md:order-2 w-full md:w-auto md:flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 max-w-2xl md:mx-auto">
+            <button
+              type="button"
+              disabled={!prevTarget}
+              onClick={() =>
+                prevTarget && navigateTo(prevTarget.book, prevTarget.chapter)
+              }
+              aria-label="Попередній розділ"
+              title={
+                prevTarget
+                  ? `${getBookInfo(prevTarget.book)?.nameUk} ${prevTarget.chapter}`
+                  : undefined
+              }
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium rounded-md border border-[#D6CEBE] bg-white text-[#292524] hover:bg-[#F1EDE4] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Попередній</span>
+            </button>
 
-          {/* Zone 3: Single Primary Settings/Menu Action */}
-          <div ref={settingsMenuRef} className="relative flex items-center shrink-0">
+            <div className="relative flex-1 min-w-0 flex items-center">
+              <Search className="w-4 h-4 text-[#78716C] absolute left-3 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchStrongCode(null);
+                  setSearchExactWord(null);
+                }}
+                placeholder="Пошук або посилання (λογος, ів 3 16)..."
+                aria-label="Пошук у тексті або за посиланням"
+                className="w-full pl-9 pr-8 py-1.5 sm:py-2 text-sm bg-white border border-[#D6CEBE] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1E3A8A] transition-colors"
+              />
+              {isSearching && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchStrongCode(null);
+                    setSearchExactWord(null);
+                  }}
+                  aria-label="Очистити пошук"
+                  className="absolute right-2 p-1 text-[#78716C] hover:text-[#1C1917] rounded cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={!nextTarget}
+              onClick={() =>
+                nextTarget && navigateTo(nextTarget.book, nextTarget.chapter)
+              }
+              aria-label="Наступний розділ"
+              title={
+                nextTarget
+                  ? `${getBookInfo(nextTarget.book)?.nameUk} ${nextTarget.chapter}`
+                  : undefined
+              }
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium rounded-md border border-[#D6CEBE] bg-white text-[#292524] hover:bg-[#F1EDE4] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span className="hidden sm:inline">Наступний</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Right: Settings Menu Action */}
+          <div ref={settingsMenuRef} className="order-2 md:order-3 relative flex items-center shrink-0">
             <button
               type="button"
               onClick={() => setSettingsMenuOpen((v) => !v)}
               aria-expanded={settingsMenuOpen}
               aria-haspopup="menu"
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F1EDE4] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs font-medium rounded-md border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F1EDE4] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Меню</span>
@@ -780,7 +1109,7 @@ export function App() {
         {/* Book Index Dropdown / Drawer */}
         <aside
           aria-label="Книги Грецького Нового Завіту"
-          className={`fixed top-16 left-0 z-30 h-[calc(100dvh-4rem)] w-72 sm:w-80 shrink-0 bg-[#F7F4EE] border-r border-[#E7E2D8] shadow-xl overflow-y-auto transition-transform duration-200 pb-24 ${
+          className={`fixed top-[100px] md:top-16 left-0 z-30 h-[calc(100dvh-100px)] md:h-[calc(100dvh-4rem)] w-72 sm:w-80 shrink-0 bg-[#F7F4EE] border-r border-[#E7E2D8] shadow-xl overflow-y-auto transition-transform duration-200 pb-24 ${
             booksMenuOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
           }`}
         >
@@ -866,67 +1195,85 @@ export function App() {
           <div className="w-full md:w-[70%] mx-auto">
             <PWAFirstLoadBanner />
 
-            {/* Integrated Search Bar */}
-            <div className="mb-8">
-              <div className="relative flex items-center">
-                <Search className="w-4 h-4 text-[#78716C] absolute left-3.5 pointer-events-none" />
-                <input
-                  ref={searchInputRef}
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Пошук у грецькому тексті або посилання (напр. λογος, ів 3 16, мат. 5.3, об 21) — натисніть /"
-                  aria-label="Пошук у тексті або за посиланням"
-                  className="w-full pl-10 pr-10 py-2.5 text-sm bg-white border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1E3A8A] transition-colors"
-                />
-                {isSearching && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Очистити пошук"
-                    className="absolute right-2.5 p-1 text-[#78716C] hover:text-[#1C1917] rounded cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </div>
-
             {isSearching ? (
               /* Search Results View */
               <section aria-label="Результати пошуку">
-                <div className="pb-4 mb-6 border-b border-[#E7E2D8] flex flex-wrap items-baseline justify-between gap-4">
+                <div className="pb-4 mb-6 border-b border-[#E7E2D8] flex flex-wrap items-end justify-between gap-4">
                   <div>
                     <p className="text-xs uppercase tracking-widest text-[#78716C]">
-                      Пошук по тексту
+                      {frequencyScope === 'book'
+                        ? `Пошук у книзі «${currentBook.nameUk}»`
+                        : 'Пошук по всьому тексту'}
                     </p>
                     <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1C1917] mt-1">
                       Результати для &ldquo;{searchQuery.trim()}&rdquo;
                     </h1>
                   </div>
-                  <p className="text-xs text-[#57534E] tabular-nums">
-                    {searchOutput.totalMatches === 0
-                      ? '0 збігів'
-                      : searchOutput.totalMatches > searchOutput.results.length
-                        ? `Показано ${searchOutput.results.length} із ${searchOutput.totalMatches.toLocaleString()} збігів`
-                        : `Знайдено віршів: ${searchOutput.totalMatches.toLocaleString()}`}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div
+                      role="group"
+                      aria-label="Діапазон пошуку"
+                      className="inline-flex rounded-md border border-[#E7E2D8] bg-[#F1EDE4] p-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setFrequencyScope('all')}
+                        className={`px-2.5 py-1 text-xs font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
+                          frequencyScope === 'all'
+                            ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                            : 'text-[#57534E] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        Весь текст
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFrequencyScope('book')}
+                        className={`px-2.5 py-1 text-xs font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
+                          frequencyScope === 'book'
+                            ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                            : 'text-[#57534E] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        {currentBook.nameUk}
+                      </button>
+                    </div>
+                    <p className="text-xs text-[#57534E] tabular-nums">
+                      {searchStrongCode && !strongsVerses
+                        ? 'Завантаження...'
+                        : searchOutput.totalMatches === 0
+                          ? '0 віршів'
+                          : searchOutput.totalMatches > searchOutput.results.length
+                            ? `Показано ${searchOutput.results.length} із ${searchOutput.totalMatches.toLocaleString()} віршів`
+                            : `Знайдено віршів: ${searchOutput.totalMatches.toLocaleString()}`}
+                    </p>
+                  </div>
                 </div>
 
-                {searchOutput.results.length === 0 ? (
+                {searchStrongCode && !strongsVerses ? (
+                  <div className="py-16 text-center border border-[#E7E2D8] rounded-md bg-white/60 px-6">
+                    <p className="text-sm text-[#57534E]">Завантаження індексу пошуку...</p>
+                  </div>
+                ) : searchOutput.results.length === 0 ? (
                   <div className="py-16 text-center border border-[#E7E2D8] rounded-md bg-white/60 px-6">
                     <BookOpen className="w-7 h-7 text-[#A8A29E] mx-auto mb-3" />
                     <p className="text-base font-medium text-[#292524]">
                       За вашим запитом віршів не знайдено
                     </p>
                     <p className="text-sm text-[#78716C] mt-1 max-w-md mx-auto">
-                      Спробуйте шукати грецькі слова (наприклад,{' '}
-                      <span className="font-greek text-[#1C1917]">θεος</span>,{' '}
-                      <span className="font-greek text-[#1C1917]">χριστος</span>,{' '}
-                      <span className="font-greek text-[#1C1917]">πιστις</span>) або посилання
-                      на зразок <span className="text-[#1C1917]">ів 3 16</span>,{' '}
-                      <span className="text-[#1C1917]">мат. 5.3</span> чи{' '}
-                      <span className="text-[#1C1917]">об 21:4</span>.
+                      {frequencyScope === 'book'
+                        ? `У книзі «${currentBook.nameUk}» збігів немає. Спробуйте перемкнути діапазон на «Весь текст» або введіть інший запит.`
+                        : (
+                          <>
+                            Спробуйте шукати грецькі слова (наприклад,{' '}
+                            <span className="font-greek text-[#1C1917]">θεος</span>,{' '}
+                            <span className="font-greek text-[#1C1917]">χριστος</span>,{' '}
+                            <span className="font-greek text-[#1C1917]">πιστις</span>) або посилання
+                            на зразок <span className="text-[#1C1917]">ів 3 16</span>,{' '}
+                            <span className="text-[#1C1917]">мат. 5.3</span> чи{' '}
+                            <span className="text-[#1C1917]">об 21:4</span>.
+                          </>
+                        )}
                     </p>
                   </div>
                 ) : (
@@ -947,7 +1294,7 @@ export function App() {
                           onClick={() => navigateTo(item.book, item.chapter, item.verse)}
                           className="font-greek text-[17px] leading-[1.75] text-[#1C1917] cursor-pointer group-hover:text-[#000000]"
                         >
-                          {highlightSearchMatch(item.text, searchQuery)}
+                          {renderSearchResultText(item)}
                         </p>
                       </div>
                     ))}
@@ -958,45 +1305,19 @@ export function App() {
               /* Chapter Reading View */
               <article>
                 <header className="pb-5 border-b border-[#E7E2D8]">
-                  <div className="grid grid-cols-[auto_1fr_auto] items-center gap-1.5 sm:gap-4">
+                  <h1 className="flex justify-center min-w-0">
                     <button
                       type="button"
-                      disabled={!prevTarget}
-                      onClick={() =>
-                        prevTarget && navigateTo(prevTarget.book, prevTarget.chapter)
-                      }
-                      className="inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 text-xs font-medium rounded-md border border-[#E7E2D8] bg-white text-[#292524] hover:border-[#D6CEBE] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      onClick={() => setChapterGridOpen((v) => !v)}
+                      aria-expanded={chapterGridOpen}
+                      title={`Обрати розділ книги «${currentBook.nameUk}»`}
+                      className="inline-flex items-center justify-center px-3 py-1 rounded-md border border-transparent hover:border-[#D6CEBE] hover:bg-white transition-colors font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#1C1917] cursor-pointer max-w-full"
                     >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                      <span>Попередній</span>
+                      <span className="truncate">
+                        {currentBook.nameUk} {selectedChapter}
+                      </span>
                     </button>
-
-                    <h1 className="flex justify-center min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => setChapterGridOpen((v) => !v)}
-                        aria-expanded={chapterGridOpen}
-                        title={`Обрати розділ книги «${currentBook.nameUk}»`}
-                        className="inline-flex items-center justify-center px-2 sm:px-3 py-1 rounded-md border border-transparent hover:border-[#D6CEBE] hover:bg-white transition-colors font-display text-xl sm:text-3xl font-semibold tracking-tight text-[#1C1917] cursor-pointer max-w-full"
-                      >
-                        <span className="truncate">
-                          {currentBook.nameUk} {selectedChapter}
-                        </span>
-                      </button>
-                    </h1>
-
-                    <button
-                      type="button"
-                      disabled={!nextTarget}
-                      onClick={() =>
-                        nextTarget && navigateTo(nextTarget.book, nextTarget.chapter)
-                      }
-                      className="inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 text-xs font-medium rounded-md border border-[#E7E2D8] bg-white text-[#292524] hover:border-[#D6CEBE] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <span>Наступний</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  </h1>
 
                   {/* Expandable Chapter Grid */}
                   {chapterGridOpen && (
@@ -1438,9 +1759,23 @@ export function App() {
         selectedWord={selectedWord}
         strongsDict={strongsDict}
         onSelectStrongCode={handleSelectStrongCode}
-        onSearchInBible={(greekWord) => {
-          setSearchQuery(normalizeGreek(greekWord));
+        onSearchInBible={(word) => {
+          setSearchQuery(word.lemma || word.polytonic || word.rawWord);
+          if (word.strongs && word.strongs !== '—') {
+            setSearchStrongCode(word.strongs);
+            setSearchExactWord(null);
+          } else {
+            setSearchStrongCode(null);
+            setSearchExactWord(word.rawWord);
+          }
+          writeSavedScrollY(0);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        currentBookNameUk={currentBook.nameUk}
+        wordFreqTotal={wordFreqTotal}
+        wordFreqInBook={wordFreqInBook}
+        frequencyScope={frequencyScope}
+        onFrequencyScopeChange={setFrequencyScope}
         highlights={highlights}
         bookmarks={bookmarks}
         notes={notes}

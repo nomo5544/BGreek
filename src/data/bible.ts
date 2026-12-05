@@ -183,6 +183,22 @@ export function normalizeGreek(input: string): string {
     .trim();
 }
 
+export function countWordOccurrences(rawWord: string, bookName?: string): number {
+  const target = normalizeGreek(rawWord).replace(/[^\p{L}\p{N}]/gu, '');
+  if (!target) return 0;
+
+  let count = 0;
+  for (const entry of parsedVerses) {
+    if (bookName && entry.book !== bookName) continue;
+    const words = entry.text.split(' ');
+    for (const w of words) {
+      const norm = normalizeGreek(w).replace(/[^\p{L}\p{N}]/gu, '');
+      if (norm === target) count += 1;
+    }
+  }
+  return count;
+}
+
 const BOOK_ALIASES: Record<string, string[]> = {
   Matthew: ['мт', 'мф', 'мтф', 'мат', 'матв', 'матф', 'матвій', 'матвія', 'матфея', 'від матвія', 'від матфея', 'mt', 'mat', 'matt', 'matthew'],
   Mark: ['мр', 'мк', 'мрк', 'мар', 'марк', 'марка', 'від марка', 'mk', 'mr', 'mrk', 'mark'],
@@ -251,7 +267,11 @@ function matchBooksByPrefix(rawBookPart: string): string[] {
   return prefixMatches;
 }
 
-export function searchVerses(query: string, limit = 100): { results: SearchResult[]; totalMatches: number } {
+export function searchVerses(
+  query: string,
+  limit = 100,
+  bookFilter?: string,
+): { results: SearchResult[]; totalMatches: number } {
   const trimmed = query.trim();
   if (!trimmed) return { results: [], totalMatches: 0 };
 
@@ -299,6 +319,7 @@ export function searchVerses(query: string, limit = 100): { results: SearchResul
   let totalMatches = 0;
 
   for (const entry of parsedVerses) {
+    if (bookFilter && entry.book !== bookFilter) continue;
     const keyLower = entry.key.toLowerCase();
     const ukRefLower = `${entry.bookUk} ${entry.chapter}:${entry.verse}`.toLowerCase();
     const textNormalized = normalizeGreek(entry.text);
@@ -308,6 +329,61 @@ export function searchVerses(query: string, limit = 100): { results: SearchResul
       ukRefLower.includes(lowerRefQuery) ||
       textNormalized.includes(normalizedQuery)
     ) {
+      totalMatches += 1;
+      if (matches.length < limit) {
+        matches.push({
+          ...entry,
+          bookIndex: bookIndexLookup.get(entry.book) ?? 1,
+        });
+      }
+    }
+  }
+
+  return { results: matches, totalMatches };
+}
+
+export function searchVersesByIndices(
+  indices: number[],
+  limit = 250,
+  bookFilter?: string,
+): { results: SearchResult[]; totalMatches: number } {
+  const matches: SearchResult[] = [];
+  let totalMatches = 0;
+
+  for (const idx of indices) {
+    const entry = parsedVerses[idx];
+    if (!entry) continue;
+    if (bookFilter && entry.book !== bookFilter) continue;
+    totalMatches += 1;
+    if (matches.length < limit) {
+      matches.push({
+        ...entry,
+        bookIndex: bookIndexLookup.get(entry.book) ?? 1,
+      });
+    }
+  }
+
+  return { results: matches, totalMatches };
+}
+
+export function searchExactGreekWord(
+  rawWord: string,
+  limit = 250,
+  bookFilter?: string,
+): { results: SearchResult[]; totalMatches: number } {
+  const target = normalizeGreek(rawWord).replace(/[^\p{L}\p{N}]/gu, '');
+  if (!target) return { results: [], totalMatches: 0 };
+
+  const matches: SearchResult[] = [];
+  let totalMatches = 0;
+
+  for (const entry of parsedVerses) {
+    if (bookFilter && entry.book !== bookFilter) continue;
+    const words = entry.text.split(' ');
+    const hasMatch = words.some(
+      (w) => normalizeGreek(w).replace(/[^\p{L}\p{N}]/gu, '') === target,
+    );
+    if (hasMatch) {
       totalMatches += 1;
       if (matches.length < limit) {
         matches.push({

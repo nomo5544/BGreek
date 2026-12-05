@@ -69,6 +69,55 @@ export async function loadRmacDictionary(): Promise<Record<string, string>> {
   return rmacPromise;
 }
 
+let wordFreqCache: Record<string, number> | null = null;
+let wordFreqPromise: Promise<Record<string, number>> | null = null;
+
+export async function loadWordFrequencies(): Promise<Record<string, number>> {
+  if (wordFreqCache) return wordFreqCache;
+  if (!wordFreqPromise) {
+    wordFreqPromise = fetch(`${BASE_URL}data/word-freq.json`)
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to load word frequencies');
+        return res.json();
+      })
+      .then((data: Record<string, number>) => {
+        wordFreqCache = data;
+        return data;
+      });
+  }
+  return wordFreqPromise;
+}
+
+let strongsVersesCache: Record<string, number[]> | null = null;
+let strongsVersesPromise: Promise<Record<string, number[]>> | null = null;
+
+export async function loadStrongsVerses(): Promise<Record<string, number[]>> {
+  if (strongsVersesCache) return strongsVersesCache;
+  if (!strongsVersesPromise) {
+    strongsVersesPromise = fetch(`${BASE_URL}data/strongs-verses.json`)
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to load Strongs verse index');
+        return res.json();
+      })
+      .then((data: Record<string, number[]>) => {
+        strongsVersesCache = data;
+        return data;
+      });
+  }
+  return strongsVersesPromise;
+}
+
+export function countStrongInBookTokens(strongs: string, bookTokens: BookTokensMap): number {
+  if (!strongs || strongs === '—') return 0;
+  let count = 0;
+  for (const tokens of Object.values(bookTokens)) {
+    for (const tuple of tokens) {
+      if (tuple[0] === strongs) count += 1;
+    }
+  }
+  return count;
+}
+
 export async function loadBookTokens(slug: string): Promise<BookTokensMap> {
   const cached = bookTokensCache.get(slug);
   if (cached) return cached;

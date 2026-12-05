@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookMarked,
   BookOpen,
@@ -25,6 +25,18 @@ import {
 
 export type StudyPanelTab = 'dictionary' | 'bookmarks' | 'notes';
 
+export type FrequencyScope = 'all' | 'book';
+
+function formatOccurrencesUk(count: number | null): string {
+  if (count === null) return '...';
+  const mod100 = count % 100;
+  const mod10 = count % 10;
+  if (mod100 >= 11 && mod100 <= 14) return `${count.toLocaleString('uk-UA')} разів`;
+  if (mod10 === 1) return `${count.toLocaleString('uk-UA')} раз`;
+  if (mod10 >= 2 && mod10 <= 4) return `${count.toLocaleString('uk-UA')} рази`;
+  return `${count.toLocaleString('uk-UA')} разів`;
+}
+
 interface BottomStudyPanelProps {
   activeTab: StudyPanelTab;
   onTabChange: (tab: StudyPanelTab) => void;
@@ -33,7 +45,12 @@ interface BottomStudyPanelProps {
   selectedWord: WordAnalysis | null;
   strongsDict: Record<string, StrongsEntry> | null;
   onSelectStrongCode: (code: string) => void;
-  onSearchInBible: (greekWord: string) => void;
+  onSearchInBible: (word: WordAnalysis) => void;
+  currentBookNameUk: string;
+  wordFreqTotal: number | null;
+  wordFreqInBook: number | null;
+  frequencyScope: FrequencyScope;
+  onFrequencyScopeChange: (scope: FrequencyScope) => void;
   highlights: Record<string, HighlightItem>;
   bookmarks: BookmarkItem[];
   notes: Record<string, NoteItem>;
@@ -68,6 +85,11 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
   strongsDict,
   onSelectStrongCode,
   onSearchInBible,
+  currentBookNameUk,
+  wordFreqTotal,
+  wordFreqInBook,
+  frequencyScope,
+  onFrequencyScopeChange,
   highlights,
   bookmarks,
   notes,
@@ -78,15 +100,71 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
   onSaveNote,
   onDeleteNote,
 }) => {
-  const [dictSearch, setDictSearch] = useState('');
-  const [colorFilter, setColorFilter] = useState<HighlightColor | 'all'>('all');
+  const [dictSearch, setDictSearch] = useState(() => {
+    try {
+      return localStorage.getItem('bgreek_dict_search_v1') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [colorFilter, setColorFilter] = useState<HighlightColor | 'all'>(() => {
+    try {
+      const saved = localStorage.getItem('bgreek_color_filter_v1');
+      if (saved === 'all' || saved === 'amber' || saved === 'sage' || saved === 'lapis' || saved === 'rose') {
+        return saved;
+      }
+    } catch {}
+    return 'all';
+  });
   const [noteDraft, setNoteDraft] = useState('');
+  const panelScrollRef = useRef<HTMLDivElement>(null);
+  const hasRestoredPanelScrollRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('bgreek_dict_search_v1', dictSearch);
+    } catch {}
+  }, [dictSearch]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('bgreek_color_filter_v1', colorFilter);
+    } catch {}
+  }, [colorFilter]);
 
   useEffect(() => {
     if (activeVerseForNote) {
+      try {
+        const draftRaw = localStorage.getItem('bgreek_note_draft_v1');
+        if (draftRaw) {
+          const parsed = JSON.parse(draftRaw) as { key?: string; content?: string };
+          if (parsed.key === activeVerseForNote.key && typeof parsed.content === 'string') {
+            setNoteDraft(parsed.content);
+            return;
+          }
+        }
+      } catch {}
       setNoteDraft(notes[activeVerseForNote.key]?.content ?? '');
     }
   }, [activeVerseForNote, notes]);
+
+  useEffect(() => {
+    if (!isOpen || !panelScrollRef.current) return;
+    if (!hasRestoredPanelScrollRef.current) {
+      hasRestoredPanelScrollRef.current = true;
+      try {
+        const raw = localStorage.getItem('bgreek_panel_scroll_v1');
+        if (raw !== null) {
+          const val = Number(raw);
+          if (Number.isFinite(val) && val > 0) {
+            window.requestAnimationFrame(() => {
+              if (panelScrollRef.current) panelScrollRef.current.scrollTop = val;
+            });
+          }
+        }
+      } catch {}
+    }
+  }, [isOpen, activeTab]);
 
   const dictSearchResults = useMemo(() => {
     if (!dictSearch.trim()) return [];
@@ -140,8 +218,8 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
       className="sticky bottom-0 z-20 bg-[#F7F4EE] border-t border-[#D6CEBE] shadow-[0_-4px_20px_rgba(28,25,23,0.06)]"
     >
       {/* Bottom Tab Header Bar */}
-      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-11 flex items-center justify-between gap-2 sm:gap-4 border-b border-[#E7E2D8]">
-        <div role="tablist" className="flex items-center gap-1 overflow-x-auto">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-11 flex items-center justify-between gap-2 sm:gap-3 border-b border-[#E7E2D8]">
+        <div role="tablist" className="flex items-center gap-1 overflow-x-auto shrink-0">
           <button
             role="tab"
             type="button"
@@ -207,6 +285,31 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
           </button>
         </div>
 
+        {/* Tablet & Desktop inline Dictionary Search between tabs and Collapse button */}
+        {isOpen && activeTab === 'dictionary' && (
+          <div className="hidden sm:flex items-center flex-1 min-w-0 max-w-md mx-2 relative">
+            <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={dictSearch}
+              onChange={(e) => setDictSearch(e.target.value)}
+              placeholder="Пошук у словнику (G26, αγαπη, любов)..."
+              aria-label="Пошук у словнику"
+              className="w-full pl-8 pr-7 py-1 text-xs bg-white border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1E3A8A]"
+            />
+            {dictSearch && (
+              <button
+                type="button"
+                onClick={() => setDictSearch('')}
+                aria-label="Очистити пошук словника"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
         <button
           type="button"
           onClick={onToggleOpen}
@@ -229,18 +332,33 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
 
       {/* Expandable Bottom Content */}
       {isOpen && (
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 h-72 sm:h-80 overflow-y-auto">
+        <div
+          ref={panelScrollRef}
+          onScroll={(e) => {
+            try {
+              localStorage.setItem(
+                'bgreek_panel_scroll_v1',
+                String(Math.round(e.currentTarget.scrollTop)),
+              );
+            } catch {}
+          }}
+          className={`max-w-[1440px] mx-auto overflow-y-auto ${
+            activeTab === 'dictionary'
+              ? 'px-2.5 sm:px-5 lg:px-6 py-2 max-h-56 sm:max-h-60'
+              : 'px-4 sm:px-6 lg:px-8 py-4 h-72 sm:h-80'
+          }`}
+        >
           {activeTab === 'dictionary' && (
-            <div className="max-w-5xl mx-auto space-y-4 text-base">
-              {/* Quick Lexicon Search */}
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="relative flex-1 min-w-[220px]">
+            <div className="max-w-6xl mx-auto space-y-2 text-base">
+              {/* Mobile Lexicon Search (shown below bar only on mobile) */}
+              <div className="sm:hidden flex items-center">
+                <div className="relative flex-1">
                   <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="search"
                     value={dictSearch}
                     onChange={(e) => setDictSearch(e.target.value)}
-                    placeholder="Пошук у словнику Стронга (напр. G26, αγαπη, любов)..."
+                    placeholder="Пошук у словнику (G26, αγαπη, любов)..."
                     className="w-full pl-8 pr-8 py-1.5 text-xs bg-white border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1E3A8A]"
                   />
                   {dictSearch && (
@@ -259,7 +377,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               {dictSearch.trim() ? (
                 <div className="bg-white border border-[#E7E2D8] rounded-md divide-y divide-[#EFECE4]">
                   {dictSearchResults.length === 0 ? (
-                    <p className="p-4 text-xs text-[#78716C]">
+                    <p className="p-3 text-xs text-[#78716C]">
                       За запитом «{dictSearch.trim()}» нічого не знайдено у словнику Стронга.
                     </p>
                   ) : (
@@ -271,10 +389,10 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                           onSelectStrongCode(code);
                           setDictSearch('');
                         }}
-                        className="w-full text-left px-4 py-2.5 hover:bg-[#F7F4EE] transition-colors flex items-baseline justify-between gap-4 cursor-pointer"
+                        className="w-full text-left px-3 py-2 hover:bg-[#F7F4EE] transition-colors flex items-baseline justify-between gap-3 cursor-pointer"
                       >
                         <div className="min-w-0">
-                          <span className="text-xs font-semibold text-[#1E3A8A] tabular-nums mr-2.5">
+                          <span className="text-xs font-semibold text-[#1E3A8A] tabular-nums mr-2">
                             {code}
                           </span>
                           <span className="font-greek text-sm font-semibold text-[#1C1917] mr-2">
@@ -290,11 +408,11 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                   )}
                 </div>
               ) : selectedWord ? (
-                <div className="bg-white border border-[#E7E2D8] rounded-md p-4 sm:p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-4 pb-3 border-b border-[#EFECE4]">
-                    <div>
-                      <div className="flex flex-wrap items-baseline gap-2.5">
-                        <span className="font-greek text-2xl font-semibold text-[#1C1917]">
+                <div className="bg-white border border-[#E7E2D8] rounded-md px-3 py-2 sm:px-4 sm:py-2.5">
+                  <div className="pb-1.5 border-b border-[#EFECE4]">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+                        <span className="font-greek text-xl sm:text-2xl font-semibold text-[#1C1917]">
                           {selectedWord.polytonic}
                         </span>
                         {selectedWord.lemma && (
@@ -311,67 +429,99 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-sm sm:text-base text-[#57534E]">
-                        <span>Парсінг: {selectedWord.parsingUk}</span>
-                        {selectedWord.rmac !== '—' && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono text-xs sm:text-sm text-[#78716C]">
-                              {selectedWord.rmac}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
 
-                    {selectedWord.lemma && (
-                      <div className="flex items-center gap-2 shrink-0">
+                      {selectedWord.lemma && (
                         <button
                           type="button"
-                          onClick={() => onSearchInBible(selectedWord.lemma)}
-                          className="px-3 py-2 text-xs sm:text-sm font-medium rounded-md border border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE] transition-colors whitespace-nowrap cursor-pointer"
+                          onClick={() => onSearchInBible(selectedWord)}
+                          className="px-2.5 py-1 text-xs sm:text-sm font-medium rounded-md border border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           Знайти в тексті
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
+
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[#57534E]">
+                      <span>Парсінг: {selectedWord.parsingUk}</span>
+                      {selectedWord.rmac !== '—' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono text-xs text-[#78716C]">
+                            {selectedWord.rmac}
+                          </span>
+                        </>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="md:col-span-2 space-y-3">
+                  <div className="mt-2 grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3">
+                    <div className="md:col-span-2 space-y-1.5">
                       <div>
-                        <p className="text-xs uppercase tracking-wider text-[#78716C] font-semibold">
+                        <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-semibold">
                           Основне значення
                         </p>
-                        <p className="mt-1 text-base sm:text-lg font-semibold text-[#1C1917]">
+                        <p className="mt-0.5 text-base sm:text-lg font-semibold text-[#1C1917] leading-snug">
                           {selectedWord.meaningUk}
                         </p>
                       </div>
                       <div>
-                        <p className="text-xs uppercase tracking-wider text-[#78716C] font-semibold">
+                        <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-semibold">
                           Словникова стаття
                         </p>
-                        <p className="mt-1 text-base sm:text-lg text-[#292524] leading-relaxed">
+                        <p className="mt-0.5 text-base sm:text-lg text-[#292524] leading-snug">
                           {selectedWord.definitionUk}
                         </p>
                       </div>
                     </div>
 
-                    <div className="space-y-3 md:border-l md:border-[#EFECE4] md:pl-4">
+                    <div className="space-y-1.5 md:border-l md:border-[#EFECE4] md:pl-3">
                       <div>
-                        <p className="text-xs uppercase tracking-wider text-[#78716C] font-semibold">
-                          Граматичний розбір
-                        </p>
-                        <p className="mt-1 text-sm sm:text-base text-[#292524] leading-relaxed">
-                          {selectedWord.parsingUk}
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-semibold">
+                            Частота слова
+                          </p>
+                          <div
+                            role="group"
+                            aria-label="Перемикач частоти слова"
+                            className="inline-flex rounded-md border border-[#E7E2D8] bg-[#F1EDE4] p-0.5"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onFrequencyScopeChange('all')}
+                              className={`px-2 py-0.5 text-[11px] font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
+                                frequencyScope === 'all'
+                                  ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                                  : 'text-[#57534E] hover:text-[#1C1917]'
+                              }`}
+                            >
+                              Весь текст
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onFrequencyScopeChange('book')}
+                              className={`px-2 py-0.5 text-[11px] font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
+                                frequencyScope === 'book'
+                                  ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                                  : 'text-[#57534E] hover:text-[#1C1917]'
+                              }`}
+                            >
+                              {currentBookNameUk}
+                            </button>
+                          </div>
+                        </div>
+                        <p className="mt-0.5 text-base sm:text-lg font-semibold text-[#1C1917] tabular-nums leading-snug">
+                          {formatOccurrencesUk(
+                            frequencyScope === 'all' ? wordFreqTotal : wordFreqInBook,
+                          )}
                         </p>
                       </div>
+
                       {selectedWord.etymology && (
                         <div>
-                          <p className="text-xs uppercase tracking-wider text-[#78716C] font-semibold">
+                          <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-semibold">
                             Етимологія / походження
                           </p>
-                          <p className="mt-1 text-sm sm:text-base text-[#57534E] leading-relaxed">
+                          <p className="mt-0.5 text-sm sm:text-base text-[#57534E] leading-snug">
                             {renderEtymologyWithLinks(selectedWord.etymology)}
                           </p>
                         </div>
@@ -380,12 +530,12 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="bg-white border border-[#E7E2D8] rounded-md p-6 text-center">
-                  <p className="text-sm font-medium text-[#292524]">
+                <div className="bg-white border border-[#E7E2D8] rounded-md p-4 text-center">
+                  <p className="text-base font-medium text-[#292524]">
                     Натисніть на будь-яке грецьке слово в тексті вище
                   </p>
-                  <p className="text-xs text-[#78716C] mt-1">
-                    У цій вкладці відкриється словник Стронга українською мовою, номер Стронга та повний граматичний парсінг слова.
+                  <p className="text-sm text-[#78716C] mt-0.5">
+                    У цій вкладці відкриється словник українською мовою, частота вживання та граматичний парсінг слова.
                   </p>
                 </div>
               )}
@@ -551,6 +701,9 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                           onClick={() => {
                             onDeleteNote(activeVerseForNote.key);
                             setNoteDraft('');
+                            try {
+                              localStorage.removeItem('bgreek_note_draft_v1');
+                            } catch {}
                           }}
                           className="text-xs text-[#9A3412] hover:underline cursor-pointer"
                         >
@@ -563,7 +716,16 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                     </p>
                     <textarea
                       value={noteDraft}
-                      onChange={(e) => setNoteDraft(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNoteDraft(val);
+                        try {
+                          localStorage.setItem(
+                            'bgreek_note_draft_v1',
+                            JSON.stringify({ key: activeVerseForNote.key, content: val }),
+                          );
+                        } catch {}
+                      }}
                       rows={4}
                       placeholder="Напишіть коментар, думку або богословську примітку..."
                       className="w-full p-3 text-base bg-[#FBF9F5] border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1E3A8A]"
@@ -571,7 +733,10 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                     <div className="mt-2.5 flex justify-end">
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          try {
+                            localStorage.removeItem('bgreek_note_draft_v1');
+                          } catch {}
                           onSaveNote({
                             key: activeVerseForNote.key,
                             book: activeVerseForNote.book,
@@ -579,8 +744,8 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                             chapter: activeVerseForNote.chapter,
                             verse: activeVerseForNote.verse,
                             content: noteDraft,
-                          })
-                        }
+                          });
+                        }}
                         className="px-4 py-2 text-sm font-medium rounded-md bg-[#1E3A8A] text-white hover:bg-[#172D6B] transition-colors cursor-pointer"
                       >
                         Зберегти примітку
