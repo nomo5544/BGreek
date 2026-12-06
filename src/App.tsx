@@ -58,7 +58,6 @@ import {
 } from './components/BottomStudyPanel';
 import { WordHoverCard } from './components/WordHoverCard';
 import {
-  OfflineIndicator,
   PWAFirstLoadBanner,
   PWAInstallButton,
 } from './components/PWAComponents';
@@ -1807,8 +1806,6 @@ export function App() {
         onSaveNote={saveNote}
         onDeleteNote={deleteNote}
       />
-
-      <OfflineIndicator />
 
       {/* About Program Modal */}
       {aboutModalOpen && (

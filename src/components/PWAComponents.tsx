@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Download, WifiOff, X } from 'lucide-react';
-import { useOnlineStatus, usePWAInstall } from '../hooks/usePWA';
+import { Download, X } from 'lucide-react';
+import { usePWAInstall } from '../hooks/usePWA';
 
 const INSTALL_DISMISSED_KEY = 'bgreek_install_banner_dismissed_v1';
 
@@ -89,21 +89,5 @@ export const PWAInstallButton: React.FC<{ variant?: 'sidebar' | 'menu' }> = ({
       <Download className="w-3.5 h-3.5 shrink-0" />
       <span>Встановити застосунок</span>
     </button>
-  );
-};
-
-export const OfflineIndicator: React.FC = () => {
-  const isOnline = useOnlineStatus();
-
-  if (isOnline) return null;
-
-  return (
-    <div
-      role="status"
-      className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-md bg-[#78350F] px-3 py-2 text-xs font-medium text-[#FBF9F5] shadow-md"
-    >
-      <WifiOff className="w-3.5 h-3.5 shrink-0" />
-      <span>Офлайн-режим — текст і словник доступні з кешу</span>
-    </div>
   );
 };
