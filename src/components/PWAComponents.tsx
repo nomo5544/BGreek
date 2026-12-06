@@ -49,7 +49,7 @@ export const PWAFirstLoadBanner: React.FC = () => {
         <button
           type="button"
           onClick={handleInstallClick}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md bg-[#1E3A8A] text-white hover:bg-[#172D6B] transition-colors whitespace-nowrap cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md bg-[#1B4332] text-white hover:bg-[#143326] transition-colors whitespace-nowrap cursor-pointer"
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
           <span>Встановити застосунок</span>
@@ -82,7 +82,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'sidebar' | 'menu' }> = ({
       onClick={() => void install()}
       className={
         variant === 'menu'
-          ? 'w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-md bg-[#1E3A8A] text-white hover:bg-[#172D6B] transition-colors cursor-pointer whitespace-nowrap'
+          ? 'w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-md bg-[#1B4332] text-white hover:bg-[#143326] transition-colors cursor-pointer whitespace-nowrap'
           : 'w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-md border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F1EDE4] transition-colors cursor-pointer whitespace-nowrap'
       }
     >

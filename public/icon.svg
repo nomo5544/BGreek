@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#1E3A8A" />
+  <rect width="512" height="512" rx="96" fill="#1B4332" />
   <rect x="36" y="36" width="440" height="440" rx="72" fill="none" stroke="#FBF9F5" stroke-opacity="0.2" stroke-width="4" />
   <!-- Open manuscript codex -->
   <path d="M112 152 C164 138 218 148 256 172 C294 148 348 138 400 152 L400 356 C348 342 294 352 256 376 C218 352 164 342 112 356 Z" fill="#FBF9F5" />
-  <line x1="256" y1="172" x2="256" y2="376" stroke="#1E3A8A" stroke-width="8" stroke-linecap="round" />
+  <line x1="256" y1="172" x2="256" y2="376" stroke="#1B4332" stroke-width="8" stroke-linecap="round" />
   <!-- Left page Greek Alpha & lines -->
-  <path d="M184 206 L152 294 M184 206 L216 294 M162 266 L206 266" fill="none" stroke="#1E3A8A" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M184 206 L152 294 M184 206 L216 294 M162 266 L206 266" fill="none" stroke="#1B4332" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
   <!-- Right page manuscript text lines -->
-  <line x1="292" y1="212" x2="366" y2="204" stroke="#1E3A8A" stroke-width="10" stroke-linecap="round" />
-  <line x1="292" y1="248" x2="366" y2="240" stroke="#1E3A8A" stroke-width="10" stroke-linecap="round" />
-  <line x1="292" y1="284" x2="352" y2="278" stroke="#1E3A8A" stroke-width="10" stroke-linecap="round" />
+  <line x1="292" y1="212" x2="366" y2="204" stroke="#1B4332" stroke-width="10" stroke-linecap="round" />
+  <line x1="292" y1="248" x2="366" y2="240" stroke="#1B4332" stroke-width="10" stroke-linecap="round" />
+  <line x1="292" y1="284" x2="352" y2="278" stroke="#1B4332" stroke-width="10" stroke-linecap="round" />
 </svg>
