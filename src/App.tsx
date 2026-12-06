@@ -230,7 +230,9 @@ export function App() {
   const touchStartRef = useRef<{
     x: number;
     y: number;
+    time: number;
     verseKey: string;
+    wordIndex: number | null;
   } | null>(null);
   const lastTapRef = useRef<{
     time: number;
@@ -702,6 +704,10 @@ export function App() {
     const verseKey = verseEl?.dataset.verseKey;
     if (!verseKey) return;
 
+    const wordEl = targetEl?.closest('[data-word-index]') as HTMLElement | null;
+    const parsedWordIdx = wordEl?.dataset.wordIndex !== undefined ? Number(wordEl.dataset.wordIndex) : NaN;
+    const wordIndex = Number.isInteger(parsedWordIdx) ? parsedWordIdx : null;
+
     const touch = e.touches[0];
     const clientX = touch.clientX;
     const clientY = touch.clientY;
@@ -709,7 +715,7 @@ export function App() {
 
     touchMovedRef.current = false;
     longPressTriggeredRef.current = false;
-    touchStartRef.current = { x: clientX, y: clientY, verseKey };
+    touchStartRef.current = { x: clientX, y: clientY, time: Date.now(), verseKey, wordIndex };
 
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
@@ -771,15 +777,50 @@ export function App() {
     touchStartRef.current = null;
     if (!start) return;
 
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+
     if (touchMovedRef.current) {
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      const absDx = Math.abs(dx);
+      const absDy = Math.abs(dy);
+      const elapsed = Date.now() - start.time;
+
+      if (
+        start.wordIndex !== null &&
+        elapsed <= 650 &&
+        absDx >= 18 &&
+        absDx <= 180 &&
+        absDx > absDy * 1.35 &&
+        absDy <= 34
+      ) {
+        const foundVerse = verses.find((v) => v.key === start.verseKey);
+        const words = foundVerse ? foundVerse.text.split(' ') : [];
+        const rawWord = words[start.wordIndex];
+        if (foundVerse && rawWord) {
+          suppressNextWordClickRef.current = true;
+          window.setTimeout(() => {
+            suppressNextWordClickRef.current = false;
+          }, 550);
+          if (e.cancelable) e.preventDefault();
+          window.getSelection()?.removeAllRanges();
+          setSelectionPopup(null);
+          setHoveredWord(null);
+          const analysis = getWordAnalysis(foundVerse, rawWord, start.wordIndex);
+          setSelectedWord(analysis);
+          setActiveVerseForNote(foundVerse);
+          setStudyTab('dictionary');
+          setStudyPanelOpen(true);
+          return;
+        }
+      }
+
       window.setTimeout(() => {
         handleTextSelection();
       }, 60);
       return;
     }
-
-    const touch = e.changedTouches[0];
-    if (!touch) return;
 
     const now = Date.now();
     const prevTap = lastTapRef.current;
@@ -1035,6 +1076,7 @@ export function App() {
             role="button"
             tabIndex={0}
             data-word-text={displayWord}
+            data-word-index={idx}
             onClick={(e) => handleWordClick(e, verse, rawWord, idx)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -1048,7 +1090,7 @@ export function App() {
             }}
             onMouseEnter={(e) => handleWordHover(e, verse, rawWord, idx)}
             onMouseLeave={() => setHoveredWord(null)}
-            className={`inline rounded-xs px-[1px] transition-colors cursor-pointer touch-manipulation [-webkit-touch-callout:none] hover:bg-[#357657]/10 hover:text-[#357657] focus-visible:outline-2 focus-visible:outline-[#357657] ${
+            className={`inline rounded-xs px-[1px] transition-colors cursor-pointer touch-pan-y [-webkit-touch-callout:none] hover:bg-[#357657]/10 hover:text-[#357657] focus-visible:outline-2 focus-visible:outline-[#357657] ${
               isSelectedWord ? 'bg-[#357657]/14 text-[#357657] underline decoration-[#357657]/60 underline-offset-4' : ''
             }`}
           >
