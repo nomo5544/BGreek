@@ -442,7 +442,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               ) : selectedWord ? (
                 <div className="bg-white border border-[#E7E2D8] rounded-md px-3 py-2 sm:px-4 sm:py-2.5">
                   <div className="pb-1.5 border-b border-[#EFECE4]">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
                         <span className="font-greek text-xl sm:text-2xl font-semibold text-[#1C1917]">
                           {selectedWord.polytonic}
@@ -462,15 +462,43 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                         )}
                       </div>
 
-                      {selectedWord.lemma && (
+                      <div
+                        role="group"
+                        aria-label="Діапазон і пошук у тексті"
+                        className="flex flex-wrap items-center gap-1.5 shrink-0"
+                      >
                         <button
                           type="button"
-                          onClick={() => onSearchInBible(selectedWord)}
-                          className="px-2.5 py-1 text-xs sm:text-sm font-medium rounded-md border border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          onClick={() => onFrequencyScopeChange('book')}
+                          className={`px-2 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                            frequencyScope === 'book'
+                              ? 'border-[#357657] bg-[#357657]/12 text-[#357657]'
+                              : 'border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE]'
+                          }`}
                         >
-                          Знайти в тексті
+                          {currentBookNameUk}
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() => onFrequencyScopeChange('all')}
+                          className={`px-2 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                            frequencyScope === 'all'
+                              ? 'border-[#357657] bg-[#357657]/12 text-[#357657]'
+                              : 'border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE]'
+                          }`}
+                        >
+                          Весь текст
+                        </button>
+                        {selectedWord.lemma && (
+                          <button
+                            type="button"
+                            onClick={() => onSearchInBible(selectedWord)}
+                            className="px-2 py-1 text-xs font-medium rounded-md border border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#357657] hover:text-[#357657] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            Знайти в тексті
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[#57534E]">
@@ -507,41 +535,11 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                     </div>
 
                     <div className="space-y-1.5 md:border-l md:border-[#EFECE4] md:pl-3">
-                      <div>
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-semibold">
-                            Частота слова
-                          </p>
-                          <div
-                            role="group"
-                            aria-label="Перемикач частоти слова"
-                            className="inline-flex rounded-md border border-[#E7E2D8] bg-[#F1EDE4] p-0.5"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => onFrequencyScopeChange('all')}
-                              className={`px-2 py-0.5 text-[11px] font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
-                                frequencyScope === 'all'
-                                  ? 'bg-white text-[#357657] shadow-2xs'
-                                  : 'text-[#57534E] hover:text-[#1C1917]'
-                              }`}
-                            >
-                              Весь текст
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onFrequencyScopeChange('book')}
-                              className={`px-2 py-0.5 text-[11px] font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
-                                frequencyScope === 'book'
-                                  ? 'bg-white text-[#357657] shadow-2xs'
-                                  : 'text-[#57534E] hover:text-[#1C1917]'
-                              }`}
-                            >
-                              {currentBookNameUk}
-                            </button>
-                          </div>
-                        </div>
-                        <p className="mt-0.5 text-base sm:text-lg font-semibold text-[#1C1917] tabular-nums leading-snug">
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-semibold">
+                          Частота слова:
+                        </p>
+                        <p className="text-xs sm:text-sm font-semibold text-[#1C1917] tabular-nums leading-snug">
                           {formatOccurrencesUk(
                             frequencyScope === 'all' ? wordFreqTotal : wordFreqInBook,
                           )}
@@ -588,37 +586,39 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {/* Bookmarks Column */}
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
                       Закладки ({filteredBookmarks.length})
                     </h3>
                     {filteredBookmarks.length === 0 ? (
-                      <p className="text-xs text-[#78716C] bg-white border border-[#E7E2D8] rounded-md p-3">
+                      <p className="text-xs text-[#78716C] bg-white border border-[#E7E2D8] rounded-md p-2.5">
                         Закладок з таким фільтром немає.
                       </p>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="space-y-1.5">
                         {filteredBookmarks.map((bm) => (
                           <div
                             key={bm.id}
-                            className="bg-white border border-[#E7E2D8] rounded-md p-3.5 flex items-start justify-between gap-3"
+                            className="bg-white border border-[#E7E2D8] rounded-md px-2.5 py-1 flex items-center justify-between gap-2"
                           >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                {bm.color && (
-                                  <span
-                                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${HIGHLIGHT_SWATCHES[bm.color].badgeClass}`}
-                                  />
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => onJumpToVerse(bm.book, bm.chapter, bm.verse)}
-                                  className="text-sm font-semibold text-[#357657] hover:underline tabular-nums cursor-pointer"
-                                >
-                                  {bm.bookUk} {bm.chapter}:{bm.verse}
-                                </button>
-                              </div>
-                              <p className="mt-1.5 font-greek text-base sm:text-lg text-[#1C1917] line-clamp-3">
+                            <div className="flex items-baseline gap-2 min-w-0 flex-1">
+                              {bm.color && (
+                                <span
+                                  className={`w-2.5 h-2.5 rounded-full shrink-0 self-center ${HIGHLIGHT_SWATCHES[bm.color].badgeClass}`}
+                                />
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onJumpToVerse(bm.book, bm.chapter, bm.verse)}
+                                className="text-sm font-semibold text-[#357657] hover:underline tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                {bm.bookUk} {bm.chapter}:{bm.verse}
+                              </button>
+                              <p
+                                onClick={() => onJumpToVerse(bm.book, bm.chapter, bm.verse)}
+                                title={bm.selectedText || bm.text}
+                                className="font-greek text-base sm:text-lg text-[#1C1917] leading-snug truncate min-w-0 cursor-pointer"
+                              >
                                 {bm.selectedText || bm.text}
                               </p>
                             </div>
@@ -626,7 +626,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                               type="button"
                               onClick={() => onRemoveBookmark(bm.id)}
                               aria-label="Видалити закладку"
-                              className="p-1.5 text-[#78716C] hover:text-[#9A3412] shrink-0 cursor-pointer"
+                              className="p-1 text-[#78716C] hover:text-[#9A3412] shrink-0 cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -637,30 +637,34 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                   </div>
 
                   {/* Highlights Column */}
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
                       Виділені уривки ({highlightList.length})
                     </h3>
                     {highlightList.length === 0 ? (
-                      <p className="text-xs text-[#78716C] bg-white border border-[#E7E2D8] rounded-md p-3">
+                      <p className="text-xs text-[#78716C] bg-white border border-[#E7E2D8] rounded-md p-2.5">
                         Виділених віршів з таким фільтром немає.
                       </p>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="space-y-1.5">
                         {highlightList.map((hl) => (
                           <div
                             key={hl.key}
-                            className={`border border-[#E7E2D8] rounded-md p-3.5 flex items-start justify-between gap-3 ${HIGHLIGHT_SWATCHES[hl.color].bgClass}`}
+                            className={`border border-[#E7E2D8] rounded-md px-2.5 py-1 flex items-center justify-between gap-2 ${HIGHLIGHT_SWATCHES[hl.color].bgClass}`}
                           >
-                            <div className="min-w-0">
+                            <div className="flex items-baseline gap-2 min-w-0 flex-1">
                               <button
                                 type="button"
                                 onClick={() => onJumpToVerse(hl.book, hl.chapter, hl.verse)}
-                                className="text-sm font-semibold text-[#357657] hover:underline tabular-nums cursor-pointer"
+                                className="text-sm font-semibold text-[#357657] hover:underline tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
                               >
                                 {hl.bookUk} {hl.chapter}:{hl.verse}
                               </button>
-                              <p className="mt-1.5 font-greek text-base sm:text-lg text-[#1C1917] line-clamp-3">
+                              <p
+                                onClick={() => onJumpToVerse(hl.book, hl.chapter, hl.verse)}
+                                title={hl.selectedText || hl.text}
+                                className="font-greek text-base sm:text-lg text-[#1C1917] leading-snug truncate min-w-0 cursor-pointer"
+                              >
                                 {hl.selectedText || hl.text}
                               </p>
                             </div>
@@ -668,7 +672,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                               type="button"
                               onClick={() => onRemoveHighlight(hl.key)}
                               aria-label="Зняти виділення"
-                              className="p-1.5 text-[#57534E] hover:text-[#9A3412] shrink-0 cursor-pointer"
+                              className="p-1 text-[#57534E] hover:text-[#9A3412] shrink-0 cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -768,19 +772,25 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                     {notesList.map((note) => (
                       <div
                         key={note.key}
-                        className="bg-white border border-[#E7E2D8] rounded-md px-2.5 py-1.5 flex items-start justify-between gap-2"
+                        className="bg-white border border-[#E7E2D8] rounded-md px-2.5 py-1 flex items-center justify-between gap-2"
                       >
-                        <div className="min-w-0">
+                        <div className="flex items-baseline gap-2 min-w-0 flex-1">
                           <button
                             type="button"
                             onClick={() =>
                               onJumpToVerse(note.book, note.chapter, note.verse)
                             }
-                            className="text-sm font-semibold text-[#357657] hover:underline tabular-nums cursor-pointer"
+                            className="text-sm font-semibold text-[#357657] hover:underline tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             {note.bookUk} {note.chapter}:{note.verse}
                           </button>
-                          <p className="mt-0.5 text-base sm:text-lg text-[#292524] leading-snug whitespace-pre-wrap">
+                          <p
+                            onClick={() =>
+                              onJumpToVerse(note.book, note.chapter, note.verse)
+                            }
+                            title={note.content}
+                            className="text-base sm:text-lg text-[#292524] leading-snug truncate min-w-0 cursor-pointer"
+                          >
                             {note.content}
                           </p>
                         </div>
