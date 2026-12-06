@@ -44,6 +44,7 @@ import {
   loadStrongsVerses,
   loadWordFrequencies,
   lookupStrongByCode,
+  warmOfflineDataCache,
 } from './data/lexicon';
 import {
   HIGHLIGHT_SWATCHES,
@@ -383,20 +384,40 @@ export function App() {
   // Load Strong's, RMAC dictionaries, word frequency map, and Strong's verse index once
   useEffect(() => {
     let active = true;
-    loadStrongsDictionary()
-      .then((d) => active && setStrongsDict(d))
-      .catch(() => {});
-    loadRmacDictionary()
-      .then((d) => active && setRmacDict(d))
-      .catch(() => {});
-    loadWordFrequencies()
-      .then((d) => active && setWordFrequencies(d))
-      .catch(() => {});
-    loadStrongsVerses()
-      .then((d) => active && setStrongsVerses(d))
-      .catch(() => {});
+    const loadCoreDictionaries = () => {
+      loadStrongsDictionary()
+        .then((d) => active && setStrongsDict(d))
+        .catch(() => {});
+      loadRmacDictionary()
+        .then((d) => active && setRmacDict(d))
+        .catch(() => {});
+      loadWordFrequencies()
+        .then((d) => active && setWordFrequencies(d))
+        .catch(() => {});
+      loadStrongsVerses()
+        .then((d) => active && setStrongsVerses(d))
+        .catch(() => {});
+    };
+
+    loadCoreDictionaries();
+
+    const warmupTimer = window.setTimeout(() => {
+      if (active) {
+        void warmOfflineDataCache(BOOKS.map((b) => b.slug));
+      }
+    }, 1500);
+
+    const handleOnline = () => {
+      if (!active) return;
+      loadCoreDictionaries();
+      void warmOfflineDataCache(BOOKS.map((b) => b.slug));
+    };
+    window.addEventListener('online', handleOnline);
+
     return () => {
       active = false;
+      window.clearTimeout(warmupTimer);
+      window.removeEventListener('online', handleOnline);
     };
   }, []);
 

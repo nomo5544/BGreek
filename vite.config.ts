@@ -4,15 +4,16 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
-  base: './',
+  base: '/',
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+      includeAssets: [],
+      includeManifestIcons: false,
       manifest: {
-        id: './?app=bgreek-nt',
+        id: '/',
         name: 'BGreek — Грецький Новий Завіт',
         short_name: 'BGreek',
         description:
@@ -20,23 +21,24 @@ export default defineConfig({
         theme_color: '#357657',
         background_color: '#FBF9F5',
         display: 'standalone',
-        start_url: './',
-        scope: './',
+        lang: 'uk',
+        start_url: '/',
+        scope: '/',
         icons: [
           {
-            src: './pwa-192x192.png',
+            src: '/pwa-192x192.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: './pwa-512x512.png',
+            src: '/pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: './pwa-maskable-512x512.png',
+            src: '/pwa-maskable-512x512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
@@ -45,10 +47,30 @@ export default defineConfig({
       },
       workbox: {
         cacheId: 'bgreek-nt-pwa',
+        clientsClaim: true,
+        skipWaiting: true,
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        navigateFallback: 'index.html',
+        navigateFallbackAllowlist: [/.*/],
+        navigateFallbackDenylist: [/^\/api\//],
+        ignoreURLParametersMatching: [/.*/],
         runtimeCaching: [
+          {
+            urlPattern: /\/data\/.*\.json$/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'bgreek-data-cache',
+              expiration: {
+                maxEntries: 64,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
@@ -77,11 +99,29 @@ export default defineConfig({
               },
             },
           },
+          {
+            urlPattern: ({ sameOrigin, request }) =>
+              sameOrigin && request.method === 'GET' && request.mode !== 'navigate',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'bgreek-runtime-cache',
+              networkTimeoutSeconds: 3,
+              expiration: {
+                maxEntries: 300,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
         ],
       },
       devOptions: {
         enabled: true,
         type: 'module',
+        navigateFallback: 'index.html',
+        navigateFallbackAllowlist: [/.*/],
       },
     }),
   ],

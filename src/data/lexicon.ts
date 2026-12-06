@@ -48,6 +48,10 @@ export async function loadStrongsDictionary(): Promise<Record<string, StrongsEnt
       .then((data: Record<string, StrongsEntry>) => {
         strongsCache = data;
         return data;
+      })
+      .catch((err) => {
+        strongsPromise = null;
+        throw err;
       });
   }
   return strongsPromise;
@@ -64,6 +68,10 @@ export async function loadRmacDictionary(): Promise<Record<string, string>> {
       .then((data: Record<string, string>) => {
         rmacCache = data;
         return data;
+      })
+      .catch((err) => {
+        rmacPromise = null;
+        throw err;
       });
   }
   return rmacPromise;
@@ -83,6 +91,10 @@ export async function loadWordFrequencies(): Promise<Record<string, number>> {
       .then((data: Record<string, number>) => {
         wordFreqCache = data;
         return data;
+      })
+      .catch((err) => {
+        wordFreqPromise = null;
+        throw err;
       });
   }
   return wordFreqPromise;
@@ -102,6 +114,10 @@ export async function loadStrongsVerses(): Promise<Record<string, number[]>> {
       .then((data: Record<string, number[]>) => {
         strongsVersesCache = data;
         return data;
+      })
+      .catch((err) => {
+        strongsVersesPromise = null;
+        throw err;
       });
   }
   return strongsVersesPromise;
@@ -134,10 +150,54 @@ export async function loadBookTokens(slug: string): Promise<BookTokensMap> {
       bookTokensCache.set(slug, data);
       bookTokensPromises.delete(slug);
       return data;
+    })
+    .catch((err) => {
+      bookTokensPromises.delete(slug);
+      throw err;
     });
 
   bookTokensPromises.set(slug, promise);
   return promise;
+}
+
+const OFFLINE_DATA_CACHE_NAME = 'bgreek-data-cache';
+let offlineWarmupStarted = false;
+
+export async function warmOfflineDataCache(bookSlugs: string[]): Promise<void> {
+  if (offlineWarmupStarted) return;
+  if (typeof window === 'undefined' || !('caches' in window)) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+  offlineWarmupStarted = true;
+  try {
+    const cache = await caches.open(OFFLINE_DATA_CACHE_NAME);
+    const urls = [
+      `${BASE_URL}data/strongs-uk.json`,
+      `${BASE_URL}data/rmac-uk.json`,
+      `${BASE_URL}data/word-freq.json`,
+      `${BASE_URL}data/strongs-verses.json`,
+      ...bookSlugs.map((slug) => `${BASE_URL}data/books/${slug}.json`),
+    ];
+
+    for (const url of urls) {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        offlineWarmupStarted = false;
+        return;
+      }
+      const existing = await cache.match(url);
+      if (existing) continue;
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          await cache.put(url, res);
+        }
+      } catch {
+        // Ignore single fetch failure; can retry on next load/online event
+      }
+    }
+  } catch {
+    offlineWarmupStarted = false;
+  }
 }
 
 export function buildWordAnalysis(
