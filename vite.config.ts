@@ -13,7 +13,7 @@ export default defineConfig({
       includeAssets: [],
       includeManifestIcons: false,
       manifest: {
-        id: './',
+        id: './?app=bgreek-nt',
         name: 'BGreek — Грецький Новий Завіт',
         short_name: 'BGreek',
         description:
@@ -22,7 +22,7 @@ export default defineConfig({
         background_color: '#FBF9F5',
         display: 'standalone',
         lang: 'uk',
-        start_url: './',
+        start_url: './?app=bgreek-nt',
         scope: './',
         icons: [
           {
