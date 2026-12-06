@@ -17,7 +17,7 @@ export default defineConfig({
         short_name: 'BGreek',
         description:
           'Офлайн PWA-застосунок для читання грецького тексту Нового Завіту зі словником Стронга, українським парсінгом, закладками та примітками.',
-        theme_color: '#1B4332',
+        theme_color: '#357657',
         background_color: '#FBF9F5',
         display: 'standalone',
         start_url: './',

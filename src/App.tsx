@@ -739,7 +739,7 @@ export function App() {
     return (
       <>
         {text.slice(0, start)}
-        <mark className="bg-[#1B4332]/12 text-[#1B4332] rounded-xs px-0.5 font-semibold">
+        <mark className="bg-[#357657]/12 text-[#357657] rounded-xs px-0.5 font-semibold">
           {text.slice(start, end)}
         </mark>
         {text.slice(end)}
@@ -761,7 +761,7 @@ export function App() {
         return (
           <span key={`${item.key}-sw-${idx}`}>
             {isMatch ? (
-              <mark className="bg-[#1B4332]/12 text-[#1B4332] rounded-xs px-0.5 font-semibold">
+              <mark className="bg-[#357657]/12 text-[#357657] rounded-xs px-0.5 font-semibold">
                 {displayWord}
               </mark>
             ) : (
@@ -783,7 +783,7 @@ export function App() {
         return (
           <span key={`${item.key}-ew-${idx}`}>
             {isMatch ? (
-              <mark className="bg-[#1B4332]/12 text-[#1B4332] rounded-xs px-0.5 font-semibold">
+              <mark className="bg-[#357657]/12 text-[#357657] rounded-xs px-0.5 font-semibold">
                 {displayWord}
               </mark>
             ) : (
@@ -826,8 +826,8 @@ export function App() {
             }}
             onMouseEnter={(e) => handleWordHover(e, verse, rawWord, idx)}
             onMouseLeave={() => setHoveredWord(null)}
-            className={`inline rounded-xs px-[1px] transition-colors cursor-pointer hover:bg-[#1B4332]/10 hover:text-[#1B4332] focus-visible:outline-2 focus-visible:outline-[#1B4332] ${
-              isSelectedWord ? 'bg-[#1B4332]/14 text-[#1B4332] underline decoration-[#1B4332]/60 underline-offset-4' : ''
+            className={`inline rounded-xs px-[1px] transition-colors cursor-pointer hover:bg-[#357657]/10 hover:text-[#357657] focus-visible:outline-2 focus-visible:outline-[#357657] ${
+              isSelectedWord ? 'bg-[#357657]/14 text-[#357657] underline decoration-[#357657]/60 underline-offset-4' : ''
             }`}
           >
             {displayWord}
@@ -863,7 +863,7 @@ export function App() {
               type="button"
               onClick={handleScrollToChapterStart}
               title="Перейти на початок розділу"
-              className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#1C1917] hover:text-[#1B4332] transition-colors truncate text-left cursor-pointer"
+              className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#1C1917] hover:text-[#357657] transition-colors truncate text-left cursor-pointer"
             >
               {currentBook.nameUk} {selectedChapter}
             </button>
@@ -902,7 +902,7 @@ export function App() {
                 }}
                 placeholder="Пошук або посилання (λογος, ів 3 16)..."
                 aria-label="Пошук у тексті або за посиланням"
-                className="w-full pl-9 pr-8 py-1.5 sm:py-2 text-sm bg-white border border-[#D6CEBE] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1B4332] transition-colors"
+                className="w-full pl-9 pr-8 py-1.5 sm:py-2 text-sm bg-white border border-[#D6CEBE] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#357657] transition-colors"
               />
               {isSearching && (
                 <button
@@ -968,7 +968,7 @@ export function App() {
                         type="checkbox"
                         checked={hoverSettings.showStrong}
                         onChange={() => toggleHoverOption('showStrong')}
-                        className="accent-[#1B4332] w-4 h-4 cursor-pointer"
+                        className="accent-[#357657] w-4 h-4 cursor-pointer"
                       />
                     </label>
                     <label className="flex items-center justify-between gap-2 text-xs text-[#1C1917] cursor-pointer">
@@ -977,7 +977,7 @@ export function App() {
                         type="checkbox"
                         checked={hoverSettings.showParsing}
                         onChange={() => toggleHoverOption('showParsing')}
-                        className="accent-[#1B4332] w-4 h-4 cursor-pointer"
+                        className="accent-[#357657] w-4 h-4 cursor-pointer"
                       />
                     </label>
                     <label className="flex items-center justify-between gap-2 text-xs text-[#1C1917] cursor-pointer">
@@ -986,7 +986,7 @@ export function App() {
                         type="checkbox"
                         checked={hoverSettings.showMeaning}
                         onChange={() => toggleHoverOption('showMeaning')}
-                        className="accent-[#1B4332] w-4 h-4 cursor-pointer"
+                        className="accent-[#357657] w-4 h-4 cursor-pointer"
                       />
                     </label>
                   </div>
@@ -1002,7 +1002,7 @@ export function App() {
                       type="checkbox"
                       checked={usePolytonicText}
                       onChange={togglePolytonicText}
-                      className="accent-[#1B4332] w-4 h-4 cursor-pointer"
+                      className="accent-[#357657] w-4 h-4 cursor-pointer"
                     />
                   </label>
 
@@ -1050,7 +1050,7 @@ export function App() {
                       step={1}
                       value={fontSizeIndex}
                       onChange={(e) => setFontSizeIndex(Number(e.target.value))}
-                      className="w-full accent-[#1B4332] cursor-pointer"
+                      className="w-full accent-[#357657] cursor-pointer"
                     />
                   </div>
 
@@ -1064,7 +1064,7 @@ export function App() {
                   >
                     {copiedKey === 'chapter' ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[#1B4332]" />
+                        <Check className="w-3.5 h-3.5 text-[#357657]" />
                         <span>Розділ скопійовано</span>
                       </>
                     ) : (
@@ -1138,14 +1138,14 @@ export function App() {
                               }
                               className={`w-full flex items-center justify-between px-2.5 py-2 text-sm rounded-md transition-colors text-left cursor-pointer ${
                                 isSelected
-                                  ? 'bg-[#EBE6DF] text-[#1B4332] font-semibold'
+                                  ? 'bg-[#EBE6DF] text-[#357657] font-semibold'
                                   : 'text-[#292524] hover:bg-[#F1EDE4]'
                               }`}
                             >
                               <span className="truncate">{book.nameUk}</span>
                               <ChevronDown
                                 className={`w-3.5 h-3.5 shrink-0 ml-2 text-[#78716C] transition-transform duration-150 ${
-                                  isExpanded ? 'rotate-180 text-[#1B4332]' : ''
+                                  isExpanded ? 'rotate-180 text-[#357657]' : ''
                                 }`}
                               />
                             </button>
@@ -1166,8 +1166,8 @@ export function App() {
                                       onClick={() => navigateTo(book.name, ch)}
                                       className={`py-1 text-xs font-medium rounded border tabular-nums transition-colors cursor-pointer ${
                                         isActiveChapter
-                                          ? 'bg-[#1B4332] border-[#1B4332] text-white'
-                                          : 'bg-white border-[#E7E2D8] text-[#292524] hover:border-[#1B4332] hover:text-[#1B4332]'
+                                          ? 'bg-[#357657] border-[#357657] text-white'
+                                          : 'bg-white border-[#E7E2D8] text-[#292524] hover:border-[#357657] hover:text-[#357657]'
                                       }`}
                                     >
                                       {ch}
@@ -1220,7 +1220,7 @@ export function App() {
                         onClick={() => setFrequencyScope('all')}
                         className={`px-2.5 py-1 text-xs font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
                           frequencyScope === 'all'
-                            ? 'bg-white text-[#1B4332] shadow-2xs'
+                            ? 'bg-white text-[#357657] shadow-2xs'
                             : 'text-[#57534E] hover:text-[#1C1917]'
                         }`}
                       >
@@ -1231,7 +1231,7 @@ export function App() {
                         onClick={() => setFrequencyScope('book')}
                         className={`px-2.5 py-1 text-xs font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
                           frequencyScope === 'book'
-                            ? 'bg-white text-[#1B4332] shadow-2xs'
+                            ? 'bg-white text-[#357657] shadow-2xs'
                             : 'text-[#57534E] hover:text-[#1C1917]'
                         }`}
                       >
@@ -1286,7 +1286,7 @@ export function App() {
                         <button
                           type="button"
                           onClick={() => navigateTo(item.book, item.chapter, item.verse)}
-                          className="text-left text-xs font-semibold text-[#1B4332] hover:underline whitespace-nowrap shrink-0 tabular-nums w-40 cursor-pointer"
+                          className="text-left text-xs font-semibold text-[#357657] hover:underline whitespace-nowrap shrink-0 tabular-nums w-40 cursor-pointer"
                         >
                           {item.bookUk} {item.chapter}:{item.verse}
                         </button>
@@ -1342,7 +1342,7 @@ export function App() {
                             onClick={() => navigateTo(currentBook.name, ch)}
                             className={`h-9 text-xs font-medium rounded-xs tabular-nums transition-colors cursor-pointer ${
                               ch === selectedChapter
-                                ? 'bg-[#1B4332] text-white'
+                                ? 'bg-[#357657] text-white'
                                 : 'bg-[#F7F4EE] text-[#292524] hover:bg-[#EBE6DF]'
                             }`}
                           >
@@ -1399,7 +1399,7 @@ export function App() {
                                   }}
                                   className="mt-2 inline-flex items-start gap-1.5 text-left text-xs text-[#44403C] bg-[#FBF9F5]/90 border border-[#E7E2D8] rounded-md px-2.5 py-1.5 hover:border-[#D6CEBE] cursor-pointer"
                                 >
-                                  <StickyNote className="w-3.5 h-3.5 text-[#1B4332] shrink-0 mt-0.5" />
+                                  <StickyNote className="w-3.5 h-3.5 text-[#357657] shrink-0 mt-0.5" />
                                   <span>{verseNote.content}</span>
                                 </button>
                               )}
@@ -1447,7 +1447,7 @@ export function App() {
                                 aria-label={bookmarked ? 'Видалити із закладок' : 'Додати закладку'}
                                 className={`p-1.5 rounded-xs transition-opacity cursor-pointer ${
                                   bookmarked
-                                    ? 'opacity-100 text-[#1B4332]'
+                                    ? 'opacity-100 text-[#357657]'
                                     : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[#78716C] hover:text-[#1C1917]'
                                 }`}
                               >
@@ -1466,7 +1466,7 @@ export function App() {
                                 aria-label="Примітка до вірша"
                                 className={`p-1.5 rounded-xs transition-opacity cursor-pointer ${
                                   verseNote
-                                    ? 'opacity-100 text-[#1B4332]'
+                                    ? 'opacity-100 text-[#357657]'
                                     : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[#78716C] hover:text-[#1C1917]'
                                 }`}
                               >
@@ -1486,7 +1486,7 @@ export function App() {
                                 aria-label={`Копіювати ${v.bookUk} ${v.chapter}:${v.verse}`}
                                 className={`p-1.5 rounded-xs transition-opacity cursor-pointer ${
                                   isCopied
-                                    ? 'opacity-100 text-[#1B4332]'
+                                    ? 'opacity-100 text-[#357657]'
                                     : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[#78716C] hover:text-[#1C1917]'
                                 }`}
                               >
@@ -1543,7 +1543,7 @@ export function App() {
                                       );
                                       setHighlightPickerVerse(null);
                                     }}
-                                    className="px-2 py-0.5 text-[11px] font-medium rounded bg-[#1B4332] text-white whitespace-nowrap cursor-pointer"
+                                    className="px-2 py-0.5 text-[11px] font-medium rounded bg-[#357657] text-white whitespace-nowrap cursor-pointer"
                                   >
                                     + Закладка
                                   </button>
@@ -1608,7 +1608,7 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => navigateTo(prevTarget.book, prevTarget.chapter)}
-                        className="inline-flex items-center gap-2 text-sm font-medium text-[#292524] hover:text-[#1B4332] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-2 text-sm font-medium text-[#292524] hover:text-[#357657] transition-colors cursor-pointer"
                       >
                         <ChevronLeft className="w-4 h-4" />
                         <span>
@@ -1629,7 +1629,7 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => navigateTo(nextTarget.book, nextTarget.chapter)}
-                        className="inline-flex items-center gap-2 text-sm font-medium text-[#292524] hover:text-[#1B4332] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-2 text-sm font-medium text-[#292524] hover:text-[#357657] transition-colors cursor-pointer"
                       >
                         <span>
                           {getBookInfo(nextTarget.book)?.nameUk} {nextTarget.chapter}
@@ -1720,7 +1720,7 @@ export function App() {
               setStudyTab('bookmarks');
               setStudyPanelOpen(true);
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded bg-[#1B4332] text-white hover:bg-[#143326] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded bg-[#357657] text-white hover:bg-[#2A5F46] cursor-pointer whitespace-nowrap"
           >
             <BookMarked className="w-3.5 h-3.5" />
             <span>В закладки</span>

@@ -51,7 +51,7 @@ export const WordHoverCard: React.FC<WordHoverCardProps> = ({
           )}
         </div>
         {settings.showStrong && analysis.strongs !== '—' && (
-          <span className="text-xs font-semibold text-[#1B4332] tabular-nums shrink-0">
+          <span className="text-xs font-semibold text-[#357657] tabular-nums shrink-0">
             {analysis.strongs}
           </span>
         )}

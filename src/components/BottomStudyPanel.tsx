@@ -198,7 +198,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               key={`${part}-${idx}`}
               type="button"
               onClick={() => onSelectStrongCode(hit.code)}
-              className="text-[#1B4332] font-semibold hover:underline cursor-pointer mx-0.5"
+              className="text-[#357657] font-semibold hover:underline cursor-pointer mx-0.5"
             >
               {part}
             </button>
@@ -230,7 +230,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
             }}
             className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isOpen && activeTab === 'dictionary'
-                ? 'bg-white text-[#1B4332] border border-[#E7E2D8]'
+                ? 'bg-white text-[#357657] border border-[#E7E2D8]'
                 : 'text-[#57534E] hover:text-[#1C1917]'
             }`}
           >
@@ -248,7 +248,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
             }}
             className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isOpen && activeTab === 'bookmarks'
-                ? 'bg-white text-[#1B4332] border border-[#E7E2D8]'
+                ? 'bg-white text-[#357657] border border-[#E7E2D8]'
                 : 'text-[#57534E] hover:text-[#1C1917]'
             }`}
           >
@@ -271,7 +271,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
             }}
             className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isOpen && activeTab === 'notes'
-                ? 'bg-white text-[#1B4332] border border-[#E7E2D8]'
+                ? 'bg-white text-[#357657] border border-[#E7E2D8]'
                 : 'text-[#57534E] hover:text-[#1C1917]'
             }`}
           >
@@ -295,7 +295,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               onChange={(e) => setDictSearch(e.target.value)}
               placeholder="Пошук у словнику (G26, αγαπη, любов)..."
               aria-label="Пошук у словнику"
-              className="w-full h-9 pl-9 pr-8 py-1.5 text-sm bg-white border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1B4332]"
+              className="w-full h-9 pl-9 pr-8 py-1.5 text-sm bg-white border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#357657]"
             />
             {dictSearch && (
               <button
@@ -307,6 +307,42 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                 <X className="w-4 h-4" />
               </button>
             )}
+          </div>
+        )}
+
+        {/* Bookmark Color Filters in one row between Notes tab and Collapse button (visible only when Bookmarks is active) */}
+        {isOpen && activeTab === 'bookmarks' && (
+          <div className="flex items-center gap-1 sm:gap-1.5 flex-1 min-w-0 overflow-x-auto mx-1 sm:mx-2">
+            <button
+              type="button"
+              onClick={() => setColorFilter('all')}
+              className={`px-2 sm:px-2.5 py-1 text-xs rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                colorFilter === 'all'
+                  ? 'bg-white border-[#357657] text-[#357657] font-medium'
+                  : 'bg-transparent border-[#E7E2D8] text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              Усі ({totalSavedCount})
+            </button>
+            {(Object.keys(HIGHLIGHT_SWATCHES) as HighlightColor[]).map((colorKey) => (
+              <button
+                key={colorKey}
+                type="button"
+                onClick={() => setColorFilter(colorKey)}
+                title={HIGHLIGHT_SWATCHES[colorKey].label}
+                aria-label={HIGHLIGHT_SWATCHES[colorKey].label}
+                className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 text-xs rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  colorFilter === colorKey
+                    ? 'bg-white border-[#357657] text-[#1C1917] font-medium'
+                    : 'bg-transparent border-[#E7E2D8] text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                <span
+                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${HIGHLIGHT_SWATCHES[colorKey].badgeClass}`}
+                />
+                <span className="hidden sm:inline">{HIGHLIGHT_SWATCHES[colorKey].label}</span>
+              </button>
+            ))}
           </div>
         )}
 
@@ -342,11 +378,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               );
             } catch {}
           }}
-          className={`max-w-[1440px] mx-auto overflow-y-auto ${
-            activeTab === 'dictionary'
-              ? 'px-2.5 sm:px-5 lg:px-6 py-2 max-h-56 sm:max-h-60'
-              : 'px-4 sm:px-6 lg:px-8 py-4 h-72 sm:h-80'
-          }`}
+          className="max-w-[1440px] mx-auto overflow-y-auto px-2.5 sm:px-5 lg:px-6 py-2 max-h-56 sm:max-h-60"
         >
           {activeTab === 'dictionary' && (
             <div className="max-w-6xl mx-auto space-y-2 text-base">
@@ -359,7 +391,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                     value={dictSearch}
                     onChange={(e) => setDictSearch(e.target.value)}
                     placeholder="Пошук у словнику (G26, αγαπη, любов)..."
-                    className="w-full h-9 pl-9 pr-8 py-1.5 text-sm bg-white border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1B4332]"
+                    className="w-full h-9 pl-9 pr-8 py-1.5 text-sm bg-white border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#357657]"
                   />
                   {dictSearch && (
                     <button
@@ -392,7 +424,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                         className="w-full text-left px-3 py-2 hover:bg-[#F7F4EE] transition-colors flex items-baseline justify-between gap-3 cursor-pointer"
                       >
                         <div className="min-w-0">
-                          <span className="text-xs font-semibold text-[#1B4332] tabular-nums mr-2">
+                          <span className="text-xs font-semibold text-[#357657] tabular-nums mr-2">
                             {code}
                           </span>
                           <span className="font-greek text-sm font-semibold text-[#1C1917] mr-2">
@@ -490,7 +522,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                               onClick={() => onFrequencyScopeChange('all')}
                               className={`px-2 py-0.5 text-[11px] font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
                                 frequencyScope === 'all'
-                                  ? 'bg-white text-[#1B4332] shadow-2xs'
+                                  ? 'bg-white text-[#357657] shadow-2xs'
                                   : 'text-[#57534E] hover:text-[#1C1917]'
                               }`}
                             >
@@ -501,7 +533,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                               onClick={() => onFrequencyScopeChange('book')}
                               className={`px-2 py-0.5 text-[11px] font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
                                 frequencyScope === 'book'
-                                  ? 'bg-white text-[#1B4332] shadow-2xs'
+                                  ? 'bg-white text-[#357657] shadow-2xs'
                                   : 'text-[#57534E] hover:text-[#1C1917]'
                               }`}
                             >
@@ -543,43 +575,9 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
           )}
 
           {activeTab === 'bookmarks' && (
-            <div className="max-w-4xl mx-auto space-y-4">
-              {/* Color Filter */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setColorFilter('all')}
-                    className={`px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer ${
-                      colorFilter === 'all'
-                        ? 'bg-white border-[#1B4332] text-[#1B4332] font-medium'
-                        : 'bg-transparent border-[#E7E2D8] text-[#57534E] hover:text-[#1C1917]'
-                    }`}
-                  >
-                    Усі ({totalSavedCount})
-                  </button>
-                  {(Object.keys(HIGHLIGHT_SWATCHES) as HighlightColor[]).map((colorKey) => (
-                    <button
-                      key={colorKey}
-                      type="button"
-                      onClick={() => setColorFilter(colorKey)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer ${
-                        colorFilter === colorKey
-                          ? 'bg-white border-[#1B4332] text-[#1C1917] font-medium'
-                          : 'bg-transparent border-[#E7E2D8] text-[#57534E] hover:text-[#1C1917]'
-                      }`}
-                    >
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full ${HIGHLIGHT_SWATCHES[colorKey].badgeClass}`}
-                      />
-                      <span>{HIGHLIGHT_SWATCHES[colorKey].label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
+            <div className="max-w-4xl mx-auto space-y-2">
               {filteredBookmarks.length === 0 && highlightList.length === 0 ? (
-                <div className="bg-white border border-[#E7E2D8] rounded-md p-6 text-center">
+                <div className="bg-white border border-[#E7E2D8] rounded-md p-4 text-center">
                   <p className="text-sm font-medium text-[#292524]">
                     Ще немає збережених закладок чи виділень
                   </p>
@@ -588,7 +586,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {/* Bookmarks Column */}
                   <div className="space-y-2">
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
@@ -615,7 +613,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onJumpToVerse(bm.book, bm.chapter, bm.verse)}
-                                  className="text-sm font-semibold text-[#1B4332] hover:underline tabular-nums cursor-pointer"
+                                  className="text-sm font-semibold text-[#357657] hover:underline tabular-nums cursor-pointer"
                                 >
                                   {bm.bookUk} {bm.chapter}:{bm.verse}
                                 </button>
@@ -658,7 +656,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onJumpToVerse(hl.book, hl.chapter, hl.verse)}
-                                className="text-sm font-semibold text-[#1B4332] hover:underline tabular-nums cursor-pointer"
+                                className="text-sm font-semibold text-[#357657] hover:underline tabular-nums cursor-pointer"
                               >
                                 {hl.bookUk} {hl.chapter}:{hl.verse}
                               </button>
@@ -685,35 +683,53 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
           )}
 
           {activeTab === 'notes' && (
-            <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3">
               {/* Active Verse Note Editor */}
-              <div className="bg-white border border-[#E7E2D8] rounded-md p-4">
+              <div className="bg-white border border-[#E7E2D8] rounded-md p-3">
                 {activeVerseForNote ? (
                   <>
                     <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-sm font-semibold text-[#1B4332] tabular-nums">
-                        Примітка до {activeVerseForNote.bookUk} {activeVerseForNote.chapter}:
+                      <span className="text-sm font-semibold text-[#357657] tabular-nums truncate">
+                        {activeVerseForNote.bookUk} {activeVerseForNote.chapter}:
                         {activeVerseForNote.verse}
                       </span>
-                      {notes[activeVerseForNote.key] && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        {notes[activeVerseForNote.key] && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteNote(activeVerseForNote.key);
+                              setNoteDraft('');
+                              try {
+                                localStorage.removeItem('bgreek_note_draft_v1');
+                              } catch {}
+                            }}
+                            className="text-xs text-[#9A3412] hover:underline cursor-pointer"
+                          >
+                            Видалити
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
-                            onDeleteNote(activeVerseForNote.key);
-                            setNoteDraft('');
                             try {
                               localStorage.removeItem('bgreek_note_draft_v1');
                             } catch {}
+                            onSaveNote({
+                              key: activeVerseForNote.key,
+                              book: activeVerseForNote.book,
+                              bookUk: activeVerseForNote.bookUk,
+                              chapter: activeVerseForNote.chapter,
+                              verse: activeVerseForNote.verse,
+                              content: noteDraft,
+                            });
                           }}
-                          className="text-xs text-[#9A3412] hover:underline cursor-pointer"
+                          className="px-3 py-1 text-xs font-medium rounded-md bg-[#357657] text-white hover:bg-[#2A5F46] transition-colors cursor-pointer whitespace-nowrap"
                         >
-                          Видалити
+                          Зберегти
                         </button>
-                      )}
+                      </div>
                     </div>
-                    <p className="font-greek text-sm text-[#57534E] line-clamp-2 mb-2.5">
-                      {activeVerseForNote.text}
-                    </p>
                     <textarea
                       value={noteDraft}
                       onChange={(e) => {
@@ -728,29 +744,8 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                       }}
                       rows={4}
                       placeholder="Напишіть коментар, думку або богословську примітку..."
-                      className="w-full p-3 text-base bg-[#FBF9F5] border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1B4332]"
+                      className="w-full p-2.5 text-base bg-[#FBF9F5] border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#357657]"
                     />
-                    <div className="mt-2.5 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          try {
-                            localStorage.removeItem('bgreek_note_draft_v1');
-                          } catch {}
-                          onSaveNote({
-                            key: activeVerseForNote.key,
-                            book: activeVerseForNote.book,
-                            bookUk: activeVerseForNote.bookUk,
-                            chapter: activeVerseForNote.chapter,
-                            verse: activeVerseForNote.verse,
-                            content: noteDraft,
-                          });
-                        }}
-                        className="px-4 py-2 text-sm font-medium rounded-md bg-[#1B4332] text-white hover:bg-[#143326] transition-colors cursor-pointer"
-                      >
-                        Зберегти примітку
-                      </button>
-                    </div>
                   </>
                 ) : (
                   <p className="text-sm text-[#78716C]">
@@ -760,20 +755,20 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               </div>
 
               {/* Saved Notes List */}
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
                   Усі примітки ({notesList.length})
                 </h3>
                 {notesList.length === 0 ? (
-                  <p className="text-sm text-[#78716C] bg-white border border-[#E7E2D8] rounded-md p-4">
+                  <p className="text-sm text-[#78716C] bg-white border border-[#E7E2D8] rounded-md p-3">
                     У вас поки немає збережених приміток.
                   </p>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     {notesList.map((note) => (
                       <div
                         key={note.key}
-                        className="bg-white border border-[#E7E2D8] rounded-md p-3.5 flex items-start justify-between gap-3"
+                        className="bg-white border border-[#E7E2D8] rounded-md px-2.5 py-1.5 flex items-start justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <button
@@ -781,11 +776,11 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                             onClick={() =>
                               onJumpToVerse(note.book, note.chapter, note.verse)
                             }
-                            className="text-sm font-semibold text-[#1B4332] hover:underline tabular-nums cursor-pointer"
+                            className="text-sm font-semibold text-[#357657] hover:underline tabular-nums cursor-pointer"
                           >
                             {note.bookUk} {note.chapter}:{note.verse}
                           </button>
-                          <p className="mt-1.5 text-base sm:text-lg text-[#292524] whitespace-pre-wrap">
+                          <p className="mt-0.5 text-base sm:text-lg text-[#292524] leading-snug whitespace-pre-wrap">
                             {note.content}
                           </p>
                         </div>
@@ -793,7 +788,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                           type="button"
                           onClick={() => onDeleteNote(note.key)}
                           aria-label="Видалити примітку"
-                          className="p-1.5 text-[#78716C] hover:text-[#9A3412] shrink-0 cursor-pointer"
+                          className="p-1 text-[#78716C] hover:text-[#9A3412] shrink-0 cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
