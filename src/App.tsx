@@ -222,6 +222,22 @@ export function App() {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
+  const selectionPopupRef = useRef<HTMLDivElement>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const suppressNextWordClickRef = useRef(false);
+  const touchMovedRef = useRef(false);
+  const touchStartRef = useRef<{
+    x: number;
+    y: number;
+    verseKey: string;
+  } | null>(null);
+  const lastTapRef = useRef<{
+    time: number;
+    x: number;
+    y: number;
+    verseKey: string;
+  } | null>(null);
   const hasRestoredScrollRef = useRef(false);
   const pendingScrollRestoreRef = useRef<number | null>(readSavedScrollY());
   const shouldScrollToHighlightedVerseRef = useRef(false);
@@ -572,16 +588,68 @@ export function App() {
     }
   }, [highlightedVerse, selectedBook, selectedChapter]);
 
+  // Close selection popup when clicking or tapping outside it
+  useEffect(() => {
+    if (!selectionPopup) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      if (selectionPopupRef.current && !selectionPopupRef.current.contains(e.target as Node)) {
+        setSelectionPopup(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [selectionPopup]);
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+    };
+  }, []);
+
+  const openVerseActionPopup = (
+    target: EventTarget | null,
+    clientX: number,
+    clientY: number,
+  ): boolean => {
+    const targetEl =
+      target instanceof HTMLElement ? target : (target as Node | null)?.parentElement;
+    const verseEl = targetEl?.closest('[data-verse-key]') as HTMLElement | null;
+    const verseKey = verseEl?.dataset.verseKey;
+    if (!verseKey) return false;
+
+    const foundVerse = verses.find((v) => v.key === verseKey);
+    if (!foundVerse) return false;
+
+    const sel = window.getSelection();
+    const selectedText =
+      sel && !sel.isCollapsed ? sel.toString().replace(/\s+/g, ' ').trim() : '';
+    const wordEl = targetEl?.closest('[data-word-text]') as HTMLElement | null;
+    const wordText = wordEl?.dataset.wordText?.trim() || '';
+    const text = selectedText.length >= 2 ? selectedText : wordText || foundVerse.text;
+
+    setHoveredWord(null);
+    setSelectionPopup({
+      text,
+      verse: foundVerse,
+      x: clientX,
+      y: clientY,
+    });
+    return true;
+  };
+
   // Detect text selection inside reading area
   const handleTextSelection = () => {
+    if (longPressTriggeredRef.current || suppressNextWordClickRef.current) {
+      return;
+    }
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed) {
-      setSelectionPopup(null);
       return;
     }
     const text = sel.toString().replace(/\s+/g, ' ').trim();
     if (text.length < 2) {
-      setSelectionPopup(null);
       return;
     }
 
@@ -610,6 +678,134 @@ export function App() {
       x: rect.left + rect.width / 2,
       y: rect.top,
     });
+  };
+
+  const handleReadingContextMenu = (e: React.MouseEvent) => {
+    const targetEl = e.target as HTMLElement | null;
+    if (!targetEl?.closest('[data-verse-key]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openVerseActionPopup(e.target, e.clientX, e.clientY);
+  };
+
+  const handleReadingTouchStart = (e: React.TouchEvent) => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    if (e.touches.length !== 1) return;
+
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, a, input, textarea')) return;
+
+    const verseEl = targetEl?.closest('[data-verse-key]') as HTMLElement | null;
+    const verseKey = verseEl?.dataset.verseKey;
+    if (!verseKey) return;
+
+    const touch = e.touches[0];
+    const clientX = touch.clientX;
+    const clientY = touch.clientY;
+    const target = e.target;
+
+    touchMovedRef.current = false;
+    longPressTriggeredRef.current = false;
+    touchStartRef.current = { x: clientX, y: clientY, verseKey };
+
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      if (touchMovedRef.current) return;
+      longPressTriggeredRef.current = true;
+      suppressNextWordClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextWordClickRef.current = false;
+      }, 550);
+      window.getSelection()?.removeAllRanges();
+      openVerseActionPopup(target, clientX, clientY);
+    }, 450);
+  };
+
+  const handleReadingTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1 || !touchStartRef.current) {
+      touchMovedRef.current = true;
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      return;
+    }
+    const touch = e.touches[0];
+    const dist = Math.hypot(
+      touch.clientX - touchStartRef.current.x,
+      touch.clientY - touchStartRef.current.y,
+    );
+    if (dist > 10) {
+      touchMovedRef.current = true;
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+    }
+  };
+
+  const handleReadingTouchCancel = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    touchStartRef.current = null;
+  };
+
+  const handleReadingTouchEnd = (e: React.TouchEvent) => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
+
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start) return;
+
+    if (touchMovedRef.current) {
+      window.setTimeout(() => {
+        handleTextSelection();
+      }, 60);
+      return;
+    }
+
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+
+    const now = Date.now();
+    const prevTap = lastTapRef.current;
+    if (
+      prevTap &&
+      now - prevTap.time <= 320 &&
+      prevTap.verseKey === start.verseKey &&
+      Math.hypot(touch.clientX - prevTap.x, touch.clientY - prevTap.y) <= 32
+    ) {
+      lastTapRef.current = null;
+      suppressNextWordClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextWordClickRef.current = false;
+      }, 550);
+      if (e.cancelable) e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      openVerseActionPopup(e.target, touch.clientX, touch.clientY);
+      return;
+    }
+
+    lastTapRef.current = {
+      time: now,
+      x: touch.clientX,
+      y: touch.clientY,
+      verseKey: start.verseKey,
+    };
   };
 
   const navigateTo = (bookName: string, chapter: number, verse: number | null = null) => {
@@ -692,6 +888,11 @@ export function App() {
     rawWord: string,
     wordIdx: number,
   ) => {
+    if (suppressNextWordClickRef.current) {
+      suppressNextWordClickRef.current = false;
+      e.stopPropagation();
+      return;
+    }
     // Do not hijack drag text selection
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
@@ -833,6 +1034,7 @@ export function App() {
           <span
             role="button"
             tabIndex={0}
+            data-word-text={displayWord}
             onClick={(e) => handleWordClick(e, verse, rawWord, idx)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -846,7 +1048,7 @@ export function App() {
             }}
             onMouseEnter={(e) => handleWordHover(e, verse, rawWord, idx)}
             onMouseLeave={() => setHoveredWord(null)}
-            className={`inline rounded-xs px-[1px] transition-colors cursor-pointer hover:bg-[#357657]/10 hover:text-[#357657] focus-visible:outline-2 focus-visible:outline-[#357657] ${
+            className={`inline rounded-xs px-[1px] transition-colors cursor-pointer touch-manipulation [-webkit-touch-callout:none] hover:bg-[#357657]/10 hover:text-[#357657] focus-visible:outline-2 focus-visible:outline-[#357657] ${
               isSelectedWord ? 'bg-[#357657]/14 text-[#357657] underline decoration-[#357657]/60 underline-offset-4' : ''
             }`}
           >
@@ -1210,6 +1412,11 @@ export function App() {
         {/* Main Reading & Search Column */}
         <main
           onMouseUp={handleTextSelection}
+          onContextMenu={handleReadingContextMenu}
+          onTouchStart={handleReadingTouchStart}
+          onTouchMove={handleReadingTouchMove}
+          onTouchEnd={handleReadingTouchEnd}
+          onTouchCancel={handleReadingTouchCancel}
           className="flex-1 min-w-0 px-4 sm:px-6 py-8 lg:py-10"
         >
           <div className="w-full md:w-[70%] mx-auto">
@@ -1404,7 +1611,10 @@ export function App() {
                             </span>
 
                             <div className="flex-1 min-w-0">
-                              <p className="font-greek text-[#1C1917]" style={currentFont.textStyle}>
+                              <p
+                                className="font-greek text-[#1C1917] [-webkit-touch-callout:none]"
+                                style={currentFont.textStyle}
+                              >
                                 {renderInteractiveWords(v)}
                               </p>
 
@@ -1438,7 +1648,7 @@ export function App() {
                                 className={`p-1.5 rounded-xs transition-opacity cursor-pointer ${
                                   verseHighlight || pickerOpen
                                     ? 'opacity-100 text-[#9A3412]'
-                                    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[#78716C] hover:text-[#1C1917]'
+                                    : 'opacity-0 [@media(hover:none)]:opacity-60 group-hover:opacity-100 focus-visible:opacity-100 text-[#78716C] hover:text-[#1C1917]'
                                 }`}
                               >
                                 <Highlighter className="w-3.5 h-3.5" />
@@ -1468,7 +1678,7 @@ export function App() {
                                 className={`p-1.5 rounded-xs transition-opacity cursor-pointer ${
                                   bookmarked
                                     ? 'opacity-100 text-[#357657]'
-                                    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[#78716C] hover:text-[#1C1917]'
+                                    : 'opacity-0 [@media(hover:none)]:opacity-60 group-hover:opacity-100 focus-visible:opacity-100 text-[#78716C] hover:text-[#1C1917]'
                                 }`}
                               >
                                 <BookMarked className="w-3.5 h-3.5" />
@@ -1487,7 +1697,7 @@ export function App() {
                                 className={`p-1.5 rounded-xs transition-opacity cursor-pointer ${
                                   verseNote
                                     ? 'opacity-100 text-[#357657]'
-                                    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[#78716C] hover:text-[#1C1917]'
+                                    : 'opacity-0 [@media(hover:none)]:opacity-60 group-hover:opacity-100 focus-visible:opacity-100 text-[#78716C] hover:text-[#1C1917]'
                                 }`}
                               >
                                 <StickyNote className="w-3.5 h-3.5" />
@@ -1507,7 +1717,7 @@ export function App() {
                                 className={`p-1.5 rounded-xs transition-opacity cursor-pointer ${
                                   isCopied
                                     ? 'opacity-100 text-[#357657]'
-                                    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[#78716C] hover:text-[#1C1917]'
+                                    : 'opacity-0 [@media(hover:none)]:opacity-60 group-hover:opacity-100 focus-visible:opacity-100 text-[#78716C] hover:text-[#1C1917]'
                                 }`}
                               >
                                 {isCopied ? (
@@ -1590,7 +1800,10 @@ export function App() {
                   </div>
                 ) : (
                   <div className="py-8">
-                    <p className="font-greek text-[#1C1917]" style={currentFont.textStyle}>
+                    <p
+                      className="font-greek text-[#1C1917] [-webkit-touch-callout:none]"
+                      style={currentFont.textStyle}
+                    >
                       {verses.map((v, idx) => {
                         const isJumpTarget = highlightedVerse === v.verse;
                         const verseHighlight = highlights[v.key];
@@ -1667,15 +1880,21 @@ export function App() {
         </main>
       </div>
 
-      {/* Floating Selection Toolbar (when user highlights/selects Greek text) */}
+      {/* Floating Selection & Touch/Context Toolbar */}
       {selectionPopup && (
         <div
+          ref={selectionPopupRef}
+          onContextMenu={(e) => e.preventDefault()}
           style={{
-            left: `${Math.max(140, Math.min(selectionPopup.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 160))}px`,
-            top: `${Math.max(76, selectionPopup.y - 12)}px`,
-            transform: 'translate(-50%, -100%)',
+            left: `${Math.max(168, Math.min(selectionPopup.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 168))}px`,
+            top:
+              selectionPopup.y < 145
+                ? `${Math.min(selectionPopup.y + 18, (typeof window !== 'undefined' ? window.innerHeight : 800) - 90)}px`
+                : `${selectionPopup.y - 12}px`,
+            transform:
+              selectionPopup.y < 145 ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
           }}
-          className="fixed z-40 flex items-center gap-1.5 rounded-md border border-[#D6CEBE] bg-[#FBF9F5] px-2.5 py-1.5 shadow-xl"
+          className="fixed z-50 flex flex-wrap items-center justify-center gap-1.5 max-w-[calc(100vw-16px)] rounded-md border border-[#D6CEBE] bg-[#FBF9F5] px-2.5 py-1.5 shadow-xl"
         >
           <button
             type="button"
