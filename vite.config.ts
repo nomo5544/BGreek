@@ -51,7 +51,7 @@ export default defineConfig({
         skipWaiting: true,
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json}'],
         navigateFallback: 'index.html',
         navigateFallbackAllowlist: [/.*/],
         navigateFallbackDenylist: [/^\/api\//],
@@ -112,6 +112,9 @@ export default defineConfig({
               },
               cacheableResponse: {
                 statuses: [0, 200],
+              },
+              matchOptions: {
+                ignoreSearch: true,
               },
             },
           },

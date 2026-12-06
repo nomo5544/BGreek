@@ -184,7 +184,7 @@ export async function warmOfflineDataCache(bookSlugs: string[]): Promise<void> {
         offlineWarmupStarted = false;
         return;
       }
-      const existing = await cache.match(url);
+      const existing = (await caches.match(url)) ?? (await cache.match(url));
       if (existing) continue;
       try {
         const res = await fetch(url);
