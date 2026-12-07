@@ -49,6 +49,8 @@ import {
 import {
   HIGHLIGHT_SWATCHES,
   HighlightColor,
+  WordGestureAction,
+  WordGestureType,
   useStudyStore,
 } from './hooks/useStudyStore';
 import {
@@ -224,21 +226,28 @@ export function App() {
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   const selectionPopupRef = useRef<HTMLDivElement>(null);
   const longPressTimerRef = useRef<number | null>(null);
+  const mouseLongPressTimerRef = useRef<number | null>(null);
+  const pendingSingleClickTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
   const suppressNextWordClickRef = useRef(false);
   const touchMovedRef = useRef(false);
+  const lastTouchTimeRef = useRef(0);
+  const hoveredByGestureRef = useRef(false);
+  const mouseHoldStartRef = useRef<{ x: number; y: number } | null>(null);
   const touchStartRef = useRef<{
     x: number;
     y: number;
     time: number;
     verseKey: string;
     wordIndex: number | null;
+    target: EventTarget | null;
   } | null>(null);
   const lastTapRef = useRef<{
     time: number;
     x: number;
     y: number;
     verseKey: string;
+    wordIndex: number | null;
   } | null>(null);
   const hasRestoredScrollRef = useRef(false);
   const pendingScrollRestoreRef = useRef<number | null>(readSavedScrollY());
@@ -251,6 +260,7 @@ export function App() {
     notes,
     hoverSettings,
     readerSettings,
+    gestureSettings,
     setVerseHighlight,
     removeVerseHighlight,
     addBookmark,
@@ -262,6 +272,7 @@ export function App() {
     setReadingMode,
     setFontSizeIndex,
     togglePolytonicText,
+    setGestureAction,
   } = useStudyStore();
 
   const { readingMode, fontSizeIndex, usePolytonicText } = readerSettings;
@@ -504,6 +515,8 @@ export function App() {
         setAboutModalOpen(false);
         setHighlightPickerVerse(null);
         setSelectionPopup(null);
+        setHoveredWord(null);
+        hoveredByGestureRef.current = false;
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -602,10 +615,33 @@ export function App() {
     return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
   }, [selectionPopup]);
 
+  // Dismiss gesture-triggered hover tooltip on pointerdown or scroll
+  useEffect(() => {
+    if (!hoveredWord) return;
+    const handleDismiss = () => {
+      if (hoveredByGestureRef.current) {
+        hoveredByGestureRef.current = false;
+        setHoveredWord(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleDismiss);
+    window.addEventListener('scroll', handleDismiss, { passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', handleDismiss);
+      window.removeEventListener('scroll', handleDismiss);
+    };
+  }, [hoveredWord]);
+
   useEffect(() => {
     return () => {
       if (longPressTimerRef.current !== null) {
         window.clearTimeout(longPressTimerRef.current);
+      }
+      if (mouseLongPressTimerRef.current !== null) {
+        window.clearTimeout(mouseLongPressTimerRef.current);
+      }
+      if (pendingSingleClickTimerRef.current !== null) {
+        window.clearTimeout(pendingSingleClickTimerRef.current);
       }
     };
   }, []);
@@ -614,23 +650,28 @@ export function App() {
     target: EventTarget | null,
     clientX: number,
     clientY: number,
+    explicitVerse?: VerseEntry,
+    explicitWordText?: string,
   ): boolean => {
     const targetEl =
       target instanceof HTMLElement ? target : (target as Node | null)?.parentElement;
-    const verseEl = targetEl?.closest('[data-verse-key]') as HTMLElement | null;
-    const verseKey = verseEl?.dataset.verseKey;
-    if (!verseKey) return false;
-
-    const foundVerse = verses.find((v) => v.key === verseKey);
+    let foundVerse = explicitVerse;
+    if (!foundVerse) {
+      const verseEl = targetEl?.closest('[data-verse-key]') as HTMLElement | null;
+      const verseKey = verseEl?.dataset.verseKey;
+      if (!verseKey) return false;
+      foundVerse = verses.find((v) => v.key === verseKey);
+    }
     if (!foundVerse) return false;
 
     const sel = window.getSelection();
     const selectedText =
       sel && !sel.isCollapsed ? sel.toString().replace(/\s+/g, ' ').trim() : '';
     const wordEl = targetEl?.closest('[data-word-text]') as HTMLElement | null;
-    const wordText = wordEl?.dataset.wordText?.trim() || '';
+    const wordText = wordEl?.dataset.wordText?.trim() || explicitWordText?.trim() || '';
     const text = selectedText.length >= 2 ? selectedText : wordText || foundVerse.text;
 
+    hoveredByGestureRef.current = false;
     setHoveredWord(null);
     setSelectionPopup({
       text,
@@ -639,6 +680,74 @@ export function App() {
       y: clientY,
     });
     return true;
+  };
+
+  const executeWordGestureAction = (
+    action: WordGestureAction,
+    params: {
+      verse: VerseEntry;
+      rawWord?: string;
+      wordIndex?: number | null;
+      target?: EventTarget | null;
+      clientX: number;
+      clientY: number;
+      fromGesture?: boolean;
+    },
+  ) => {
+    if (action === 'none') return;
+
+    const {
+      verse,
+      rawWord,
+      wordIndex,
+      target,
+      clientX,
+      clientY,
+      fromGesture = true,
+    } = params;
+
+    if (action === 'dictionary') {
+      if (wordIndex !== null && wordIndex !== undefined && rawWord !== undefined) {
+        window.getSelection()?.removeAllRanges();
+        setSelectionPopup(null);
+        hoveredByGestureRef.current = false;
+        setHoveredWord(null);
+        const analysis = getWordAnalysis(verse, rawWord, wordIndex);
+        setSelectedWord(analysis);
+        setActiveVerseForNote(verse);
+        setStudyTab('dictionary');
+        setStudyPanelOpen(true);
+      }
+      return;
+    }
+
+    if (action === 'bookmarkMenu') {
+      window.getSelection()?.removeAllRanges();
+      openVerseActionPopup(target ?? null, clientX, clientY, verse, rawWord);
+      return;
+    }
+
+    if (action === 'hover') {
+      if (wordIndex !== null && wordIndex !== undefined && rawWord !== undefined) {
+        const analysis = getWordAnalysis(verse, rawWord, wordIndex);
+        let posX = clientX;
+        let posY = clientY;
+        const targetEl =
+          target instanceof HTMLElement ? target : (target as Node | null)?.parentElement;
+        const wordEl = targetEl?.closest('[data-word-index]') as HTMLElement | null;
+        if (wordEl) {
+          const rect = wordEl.getBoundingClientRect();
+          posX = rect.left + rect.width / 2;
+          posY = rect.top;
+        }
+        setSelectionPopup(null);
+        hoveredByGestureRef.current = fromGesture;
+        setHoveredWord({
+          analysis,
+          position: { x: posX, y: posY },
+        });
+      }
+    }
   };
 
   // Detect text selection inside reading area
@@ -685,12 +794,114 @@ export function App() {
   const handleReadingContextMenu = (e: React.MouseEvent) => {
     const targetEl = e.target as HTMLElement | null;
     if (!targetEl?.closest('[data-verse-key]')) return;
+
+    const isRecentTouch = Date.now() - lastTouchTimeRef.current < 850;
+    if (longPressTriggeredRef.current || suppressNextWordClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (isRecentTouch) {
+      if (gestureSettings.longPress === 'none') {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      if (gestureSettings.longPress === 'bookmarkMenu') {
+        openVerseActionPopup(e.target, e.clientX, e.clientY);
+      }
+      return;
+    }
+
     e.preventDefault();
     e.stopPropagation();
     openVerseActionPopup(e.target, e.clientX, e.clientY);
   };
 
+  const handleReadingMouseDown = (e: React.MouseEvent) => {
+    if (mouseLongPressTimerRef.current !== null) {
+      window.clearTimeout(mouseLongPressTimerRef.current);
+      mouseLongPressTimerRef.current = null;
+    }
+    if (e.button !== 0) return;
+    if (Date.now() - lastTouchTimeRef.current < 850) return;
+    if (gestureSettings.longPress === 'none') return;
+
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, a, input, textarea')) return;
+
+    const verseEl = targetEl?.closest('[data-verse-key]') as HTMLElement | null;
+    const verseKey = verseEl?.dataset.verseKey;
+    if (!verseKey) return;
+
+    const foundVerse = verses.find((v) => v.key === verseKey);
+    if (!foundVerse) return;
+
+    const wordEl = targetEl?.closest('[data-word-index]') as HTMLElement | null;
+    const parsedWordIdx =
+      wordEl?.dataset.wordIndex !== undefined ? Number(wordEl.dataset.wordIndex) : NaN;
+    const wordIndex = Number.isInteger(parsedWordIdx) ? parsedWordIdx : null;
+    const rawWord =
+      wordIndex !== null ? foundVerse.text.split(' ')[wordIndex] : undefined;
+
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+    const target = e.target;
+
+    mouseHoldStartRef.current = { x: clientX, y: clientY };
+    mouseLongPressTimerRef.current = window.setTimeout(() => {
+      mouseLongPressTimerRef.current = null;
+      mouseHoldStartRef.current = null;
+      if (pendingSingleClickTimerRef.current !== null) {
+        window.clearTimeout(pendingSingleClickTimerRef.current);
+        pendingSingleClickTimerRef.current = null;
+      }
+      longPressTriggeredRef.current = true;
+      suppressNextWordClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextWordClickRef.current = false;
+        longPressTriggeredRef.current = false;
+      }, 600);
+      executeWordGestureAction(gestureSettings.longPress, {
+        verse: foundVerse,
+        rawWord,
+        wordIndex,
+        target,
+        clientX,
+        clientY,
+        fromGesture: true,
+      });
+    }, 480);
+  };
+
+  const handleReadingMouseMove = (e: React.MouseEvent) => {
+    if (!mouseHoldStartRef.current || mouseLongPressTimerRef.current === null) return;
+    const dist = Math.hypot(
+      e.clientX - mouseHoldStartRef.current.x,
+      e.clientY - mouseHoldStartRef.current.y,
+    );
+    if (dist > 6) {
+      window.clearTimeout(mouseLongPressTimerRef.current);
+      mouseLongPressTimerRef.current = null;
+      mouseHoldStartRef.current = null;
+    }
+  };
+
+  const handleReadingMouseUp = () => {
+    if (mouseLongPressTimerRef.current !== null) {
+      window.clearTimeout(mouseLongPressTimerRef.current);
+      mouseLongPressTimerRef.current = null;
+    }
+    mouseHoldStartRef.current = null;
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
+    handleTextSelection();
+  };
+
   const handleReadingTouchStart = (e: React.TouchEvent) => {
+    lastTouchTimeRef.current = Date.now();
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
@@ -705,7 +916,8 @@ export function App() {
     if (!verseKey) return;
 
     const wordEl = targetEl?.closest('[data-word-index]') as HTMLElement | null;
-    const parsedWordIdx = wordEl?.dataset.wordIndex !== undefined ? Number(wordEl.dataset.wordIndex) : NaN;
+    const parsedWordIdx =
+      wordEl?.dataset.wordIndex !== undefined ? Number(wordEl.dataset.wordIndex) : NaN;
     const wordIndex = Number.isInteger(parsedWordIdx) ? parsedWordIdx : null;
 
     const touch = e.touches[0];
@@ -715,22 +927,49 @@ export function App() {
 
     touchMovedRef.current = false;
     longPressTriggeredRef.current = false;
-    touchStartRef.current = { x: clientX, y: clientY, time: Date.now(), verseKey, wordIndex };
+    touchStartRef.current = {
+      x: clientX,
+      y: clientY,
+      time: Date.now(),
+      verseKey,
+      wordIndex,
+      target,
+    };
 
-    longPressTimerRef.current = window.setTimeout(() => {
-      longPressTimerRef.current = null;
-      if (touchMovedRef.current) return;
-      longPressTriggeredRef.current = true;
-      suppressNextWordClickRef.current = true;
-      window.setTimeout(() => {
-        suppressNextWordClickRef.current = false;
-      }, 550);
-      window.getSelection()?.removeAllRanges();
-      openVerseActionPopup(target, clientX, clientY);
-    }, 450);
+    if (gestureSettings.longPress !== 'none') {
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTimerRef.current = null;
+        if (touchMovedRef.current) return;
+        const foundVerse = verses.find((v) => v.key === verseKey);
+        if (!foundVerse) return;
+        const rawWord =
+          wordIndex !== null ? foundVerse.text.split(' ')[wordIndex] : undefined;
+
+        if (pendingSingleClickTimerRef.current !== null) {
+          window.clearTimeout(pendingSingleClickTimerRef.current);
+          pendingSingleClickTimerRef.current = null;
+        }
+        longPressTriggeredRef.current = true;
+        suppressNextWordClickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextWordClickRef.current = false;
+        }, 600);
+        window.getSelection()?.removeAllRanges();
+        executeWordGestureAction(gestureSettings.longPress, {
+          verse: foundVerse,
+          rawWord,
+          wordIndex,
+          target,
+          clientX,
+          clientY,
+          fromGesture: true,
+        });
+      }, 450);
+    }
   };
 
   const handleReadingTouchMove = (e: React.TouchEvent) => {
+    lastTouchTimeRef.current = Date.now();
     if (e.touches.length !== 1 || !touchStartRef.current) {
       touchMovedRef.current = true;
       if (longPressTimerRef.current !== null) {
@@ -762,6 +1001,7 @@ export function App() {
   };
 
   const handleReadingTouchEnd = (e: React.TouchEvent) => {
+    lastTouchTimeRef.current = Date.now();
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
@@ -788,6 +1028,7 @@ export function App() {
       const elapsed = Date.now() - start.time;
 
       if (
+        gestureSettings.swipe !== 'none' &&
         start.wordIndex !== null &&
         elapsed <= 650 &&
         absDx >= 18 &&
@@ -799,19 +1040,24 @@ export function App() {
         const words = foundVerse ? foundVerse.text.split(' ') : [];
         const rawWord = words[start.wordIndex];
         if (foundVerse && rawWord) {
+          if (pendingSingleClickTimerRef.current !== null) {
+            window.clearTimeout(pendingSingleClickTimerRef.current);
+            pendingSingleClickTimerRef.current = null;
+          }
           suppressNextWordClickRef.current = true;
           window.setTimeout(() => {
             suppressNextWordClickRef.current = false;
-          }, 550);
+          }, 600);
           if (e.cancelable) e.preventDefault();
-          window.getSelection()?.removeAllRanges();
-          setSelectionPopup(null);
-          setHoveredWord(null);
-          const analysis = getWordAnalysis(foundVerse, rawWord, start.wordIndex);
-          setSelectedWord(analysis);
-          setActiveVerseForNote(foundVerse);
-          setStudyTab('dictionary');
-          setStudyPanelOpen(true);
+          executeWordGestureAction(gestureSettings.swipe, {
+            verse: foundVerse,
+            rawWord,
+            wordIndex: start.wordIndex,
+            target: start.target,
+            clientX: touch.clientX,
+            clientY: touch.clientY,
+            fromGesture: true,
+          });
           return;
         }
       }
@@ -825,19 +1071,39 @@ export function App() {
     const now = Date.now();
     const prevTap = lastTapRef.current;
     if (
+      gestureSettings.doubleClick !== 'none' &&
       prevTap &&
       now - prevTap.time <= 320 &&
       prevTap.verseKey === start.verseKey &&
       Math.hypot(touch.clientX - prevTap.x, touch.clientY - prevTap.y) <= 32
     ) {
       lastTapRef.current = null;
+      if (pendingSingleClickTimerRef.current !== null) {
+        window.clearTimeout(pendingSingleClickTimerRef.current);
+        pendingSingleClickTimerRef.current = null;
+      }
       suppressNextWordClickRef.current = true;
       window.setTimeout(() => {
         suppressNextWordClickRef.current = false;
-      }, 550);
+      }, 600);
       if (e.cancelable) e.preventDefault();
-      window.getSelection()?.removeAllRanges();
-      openVerseActionPopup(e.target, touch.clientX, touch.clientY);
+      const foundVerse = verses.find((v) => v.key === start.verseKey);
+      if (foundVerse) {
+        const resolvedWordIndex = start.wordIndex ?? prevTap.wordIndex;
+        const rawWord =
+          resolvedWordIndex !== null
+            ? foundVerse.text.split(' ')[resolvedWordIndex]
+            : undefined;
+        executeWordGestureAction(gestureSettings.doubleClick, {
+          verse: foundVerse,
+          rawWord,
+          wordIndex: resolvedWordIndex,
+          target: start.target ?? e.target,
+          clientX: touch.clientX,
+          clientY: touch.clientY,
+          fromGesture: true,
+        });
+      }
       return;
     }
 
@@ -846,6 +1112,7 @@ export function App() {
       x: touch.clientX,
       y: touch.clientY,
       verseKey: start.verseKey,
+      wordIndex: start.wordIndex,
     };
   };
 
@@ -861,6 +1128,7 @@ export function App() {
     setSearchStrongCode(null);
     setSearchExactWord(null);
     setSelectionPopup(null);
+    hoveredByGestureRef.current = false;
     setHoveredWord(null);
     if (verse === null) {
       writeSavedScrollY(0);
@@ -934,17 +1202,87 @@ export function App() {
       e.stopPropagation();
       return;
     }
+    if (longPressTriggeredRef.current) {
+      return;
+    }
     // Do not hijack drag text selection
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
       return;
     }
     e.stopPropagation();
-    const analysis = getWordAnalysis(verse, rawWord, wordIdx);
-    setSelectedWord(analysis);
-    setActiveVerseForNote(verse);
-    setStudyTab('dictionary');
-    setStudyPanelOpen(true);
+
+    const action = gestureSettings.singleClick;
+    if (action === 'none') {
+      return;
+    }
+
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+    const target = e.currentTarget;
+
+    if (pendingSingleClickTimerRef.current !== null) {
+      window.clearTimeout(pendingSingleClickTimerRef.current);
+      pendingSingleClickTimerRef.current = null;
+    }
+
+    if (gestureSettings.doubleClick !== 'none') {
+      pendingSingleClickTimerRef.current = window.setTimeout(() => {
+        pendingSingleClickTimerRef.current = null;
+        executeWordGestureAction(action, {
+          verse,
+          rawWord,
+          wordIndex: wordIdx,
+          target,
+          clientX,
+          clientY,
+          fromGesture: true,
+        });
+      }, 250);
+    } else {
+      executeWordGestureAction(action, {
+        verse,
+        rawWord,
+        wordIndex: wordIdx,
+        target,
+        clientX,
+        clientY,
+        fromGesture: true,
+      });
+    }
+  };
+
+  const handleWordDoubleClick = (
+    e: React.MouseEvent,
+    verse: VerseEntry,
+    rawWord: string,
+    wordIdx: number,
+  ) => {
+    if (suppressNextWordClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const action = gestureSettings.doubleClick;
+    if (action === 'none') {
+      return;
+    }
+    if (pendingSingleClickTimerRef.current !== null) {
+      window.clearTimeout(pendingSingleClickTimerRef.current);
+      pendingSingleClickTimerRef.current = null;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    window.getSelection()?.removeAllRanges();
+    executeWordGestureAction(action, {
+      verse,
+      rawWord,
+      wordIndex: wordIdx,
+      target: e.currentTarget,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      fromGesture: true,
+    });
   };
 
   const handleWordHover = (
@@ -958,6 +1296,7 @@ export function App() {
     }
     const rect = e.currentTarget.getBoundingClientRect();
     const analysis = getWordAnalysis(verse, rawWord, wordIdx);
+    hoveredByGestureRef.current = false;
     setHoveredWord({
       analysis,
       position: {
@@ -1078,6 +1417,7 @@ export function App() {
             data-word-text={displayWord}
             data-word-index={idx}
             onClick={(e) => handleWordClick(e, verse, rawWord, idx)}
+            onDoubleClick={(e) => handleWordDoubleClick(e, verse, rawWord, idx)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -1089,7 +1429,11 @@ export function App() {
               }
             }}
             onMouseEnter={(e) => handleWordHover(e, verse, rawWord, idx)}
-            onMouseLeave={() => setHoveredWord(null)}
+            onMouseLeave={() => {
+              if (!hoveredByGestureRef.current) {
+                setHoveredWord(null);
+              }
+            }}
             className={`inline rounded-xs px-[1px] transition-colors cursor-pointer touch-pan-y [-webkit-touch-callout:none] hover:bg-[#357657]/10 hover:text-[#357657] focus-visible:outline-2 focus-visible:outline-[#357657] ${
               isSelectedWord ? 'bg-[#357657]/14 text-[#357657] underline decoration-[#357657]/60 underline-offset-4' : ''
             }`}
@@ -1219,7 +1563,7 @@ export function App() {
             {settingsMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full mt-2 w-80 rounded-md border border-[#D6CEBE] bg-[#FBF9F5] shadow-xl p-4 z-50 space-y-4 max-h-[85vh] overflow-y-auto"
+                className="absolute right-0 top-full mt-2 w-[min(calc(100vw-24px),360px)] rounded-md border border-[#D6CEBE] bg-[#FBF9F5] shadow-xl p-4 z-50 space-y-4 max-h-[85vh] overflow-y-auto"
               >
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-[#78716C] mb-2">
@@ -1254,6 +1598,43 @@ export function App() {
                       />
                     </label>
                   </div>
+                </div>
+
+                <div className="pt-3 border-t border-[#E7E2D8] space-y-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-widest text-[#78716C]">
+                    Дії та жести по слову
+                  </p>
+                  {(
+                    [
+                      ['singleClick', 'Один клік'],
+                      ['doubleClick', 'Подвійний клік'],
+                      ['longPress', 'Натискання й утримання'],
+                      ['swipe', 'Продольний свайп'],
+                    ] as [WordGestureType, string][]
+                  ).map(([gestureKey, gestureLabel]) => (
+                    <label
+                      key={gestureKey}
+                      className="flex items-center justify-between gap-2 text-xs text-[#1C1917]"
+                    >
+                      <span className="truncate">{gestureLabel}</span>
+                      <select
+                        value={gestureSettings[gestureKey]}
+                        onChange={(e) =>
+                          setGestureAction(
+                            gestureKey,
+                            e.target.value as WordGestureAction,
+                          )
+                        }
+                        aria-label={gestureLabel}
+                        className="w-[148px] shrink-0 text-xs px-2 py-1 rounded border border-[#D6CEBE] bg-white text-[#1C1917] focus:outline-none focus:border-[#357657] cursor-pointer"
+                      >
+                        <option value="dictionary">Словник</option>
+                        <option value="bookmarkMenu">Закладки / Примітки</option>
+                        <option value="hover">Ховер</option>
+                        <option value="none">Без дії</option>
+                      </select>
+                    </label>
+                  ))}
                 </div>
 
                 <div className="pt-3 border-t border-[#E7E2D8] space-y-3">
@@ -1453,7 +1834,9 @@ export function App() {
 
         {/* Main Reading & Search Column */}
         <main
-          onMouseUp={handleTextSelection}
+          onMouseDown={handleReadingMouseDown}
+          onMouseMove={handleReadingMouseMove}
+          onMouseUp={handleReadingMouseUp}
           onContextMenu={handleReadingContextMenu}
           onTouchStart={handleReadingTouchStart}
           onTouchMove={handleReadingTouchMove}

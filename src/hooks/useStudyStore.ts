@@ -45,6 +45,23 @@ export interface HoverSettings {
 
 export type ReadingMode = 'verse' | 'paragraph';
 
+export type WordGestureType = 'singleClick' | 'doubleClick' | 'longPress' | 'swipe';
+export type WordGestureAction = 'dictionary' | 'bookmarkMenu' | 'hover' | 'none';
+
+export interface GestureSettings {
+  singleClick: WordGestureAction;
+  doubleClick: WordGestureAction;
+  longPress: WordGestureAction;
+  swipe: WordGestureAction;
+}
+
+export const DEFAULT_GESTURE_SETTINGS: GestureSettings = {
+  singleClick: 'none',
+  doubleClick: 'bookmarkMenu',
+  longPress: 'bookmarkMenu',
+  swipe: 'dictionary',
+};
+
 export interface ReaderSettings {
   readingMode: ReadingMode;
   fontSizeIndex: number;
@@ -87,7 +104,25 @@ const STORAGE_KEYS = {
   notes: 'bgreek_notes_v1',
   hover: 'bgreek_hover_settings_v1',
   reader: 'bgreek_reader_settings_v1',
+  gestures: 'bgreek_gesture_settings_v1',
 };
+
+const VALID_GESTURE_ACTIONS: WordGestureAction[] = [
+  'dictionary',
+  'bookmarkMenu',
+  'hover',
+  'none',
+];
+
+function sanitizeGestureAction(
+  val: unknown,
+  fallback: WordGestureAction,
+): WordGestureAction {
+  return typeof val === 'string' &&
+    VALID_GESTURE_ACTIONS.includes(val as WordGestureAction)
+    ? (val as WordGestureAction)
+    : fallback;
+}
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -128,6 +163,25 @@ export function useStudyStore() {
     }),
   );
 
+  const [gestureSettings, setGestureSettings] = useState<GestureSettings>(() => {
+    const stored = readStorage<Partial<GestureSettings>>(STORAGE_KEYS.gestures, {});
+    return {
+      singleClick: sanitizeGestureAction(
+        stored.singleClick,
+        DEFAULT_GESTURE_SETTINGS.singleClick,
+      ),
+      doubleClick: sanitizeGestureAction(
+        stored.doubleClick,
+        DEFAULT_GESTURE_SETTINGS.doubleClick,
+      ),
+      longPress: sanitizeGestureAction(
+        stored.longPress,
+        DEFAULT_GESTURE_SETTINGS.longPress,
+      ),
+      swipe: sanitizeGestureAction(stored.swipe, DEFAULT_GESTURE_SETTINGS.swipe),
+    };
+  });
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.highlights, JSON.stringify(highlights));
@@ -167,6 +221,14 @@ export function useStudyStore() {
       // Ignore storage quota errors
     }
   }, [readerSettings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.gestures, JSON.stringify(gestureSettings));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [gestureSettings]);
 
   const setVerseHighlight = (
     item: Omit<HighlightItem, 'updatedAt'>,
@@ -279,12 +341,23 @@ export function useStudyStore() {
     }));
   };
 
+  const setGestureAction = (
+    gesture: WordGestureType,
+    action: WordGestureAction,
+  ) => {
+    setGestureSettings((prev) => ({
+      ...prev,
+      [gesture]: action,
+    }));
+  };
+
   return {
     highlights,
     bookmarks,
     notes,
     hoverSettings,
     readerSettings,
+    gestureSettings,
     setVerseHighlight,
     removeVerseHighlight,
     addBookmark,
@@ -296,5 +369,6 @@ export function useStudyStore() {
     setReadingMode,
     setFontSizeIndex,
     togglePolytonicText,
+    setGestureAction,
   };
 }

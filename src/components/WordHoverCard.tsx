@@ -19,9 +19,9 @@ export const WordHoverCard: React.FC<WordHoverCardProps> = ({
     settings.showStrong || settings.showParsing || settings.showMeaning;
   if (!hasAnyEnabled) return null;
 
-  const cardWidth = 360;
   const padding = 12;
   const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1200;
+  const cardWidth = Math.min(360, viewportW - padding * 2);
   const clampedLeft = Math.max(
     padding,
     Math.min(position.x - cardWidth / 2, viewportW - cardWidth - padding),
