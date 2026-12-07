@@ -15,6 +15,7 @@ import {
   lookupStrongByCode,
   searchStrongsEntries,
 } from '../data/lexicon';
+import { translateEtymologyUk } from '../data/etymologyUk';
 import {
   BookmarkItem,
   HIGHLIGHT_SWATCHES,
@@ -29,12 +30,7 @@ export type FrequencyScope = 'all' | 'book';
 
 function formatOccurrencesUk(count: number | null): string {
   if (count === null) return '...';
-  const mod100 = count % 100;
-  const mod10 = count % 10;
-  if (mod100 >= 11 && mod100 <= 14) return `${count.toLocaleString('uk-UA')} разів`;
-  if (mod10 === 1) return `${count.toLocaleString('uk-UA')} раз`;
-  if (mod10 >= 2 && mod10 <= 4) return `${count.toLocaleString('uk-UA')} рази`;
-  return `${count.toLocaleString('uk-UA')} разів`;
+  return `${count.toLocaleString('uk-UA')} р`;
 }
 
 interface BottomStudyPanelProps {
@@ -188,7 +184,8 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
   );
 
   const renderEtymologyWithLinks = (etym: string) => {
-    const parts = etym.split(/(G\d{1,4})/g);
+    const translated = translateEtymologyUk(etym);
+    const parts = translated.split(/(G\d{1,4})/g);
     return parts.map((part, idx) => {
       if (/^G\d{1,4}$/.test(part)) {
         const hit = lookupStrongByCode(part, strongsDict);
@@ -378,7 +375,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               );
             } catch {}
           }}
-          className="max-w-[1440px] mx-auto overflow-y-auto px-2.5 sm:px-5 lg:px-6 py-2 max-h-56 sm:max-h-60"
+          className="max-w-[1440px] mx-auto overflow-y-auto px-2.5 sm:px-5 lg:px-6 py-2 h-56 sm:h-60"
         >
           {activeTab === 'dictionary' && (
             <div className="max-w-6xl mx-auto space-y-2 text-base">
@@ -442,7 +439,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               ) : selectedWord ? (
                 <div className="bg-white border border-[#E7E2D8] rounded-md px-3 py-2 sm:px-4 sm:py-2.5">
                   <div className="pb-1.5 border-b border-[#EFECE4]">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
                       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
                         <span className="font-greek text-xl sm:text-2xl font-semibold text-[#1C1917]">
                           {selectedWord.polytonic}
@@ -455,12 +452,26 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                             </strong>
                           </span>
                         )}
+                        {selectedWord.strongs && selectedWord.strongs !== '—' && (
+                          <span className="text-xs font-semibold text-[#357657] tabular-nums">
+                            {selectedWord.strongs}
+                          </span>
+                        )}
                         {selectedWord.translit && (
                           <span className="text-xs italic text-[#78716C]">
                             [{selectedWord.translit}]
                           </span>
                         )}
                       </div>
+
+                      <span className="text-xs text-[#57534E] tabular-nums whitespace-nowrap">
+                        Частота:{' '}
+                        <strong className="font-semibold text-[#1C1917]">
+                          {formatOccurrencesUk(
+                            frequencyScope === 'all' ? wordFreqTotal : wordFreqInBook,
+                          )}
+                        </strong>
+                      </span>
 
                       <div
                         role="group"
@@ -515,48 +526,25 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                   </div>
 
                   <div className="mt-2 grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3">
-                    <div className="md:col-span-2 space-y-1.5">
-                      <div>
-                        <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-semibold">
-                          Основне значення
-                        </p>
-                        <p className="mt-0.5 text-base sm:text-lg font-semibold text-[#1C1917] leading-snug">
-                          {selectedWord.meaningUk}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-semibold">
-                          Словникова стаття
-                        </p>
-                        <p className="mt-0.5 text-base sm:text-lg text-[#292524] leading-snug">
-                          {selectedWord.definitionUk}
-                        </p>
-                      </div>
+                    <div className={selectedWord.etymology ? 'md:col-span-2' : 'md:col-span-3'}>
+                      <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-semibold">
+                        Словникова стаття
+                      </p>
+                      <p className="mt-0.5 text-base sm:text-lg text-[#292524] leading-snug">
+                        {selectedWord.definitionUk}
+                      </p>
                     </div>
 
-                    <div className="space-y-1.5 md:border-l md:border-[#EFECE4] md:pl-3">
-                      <div className="flex items-baseline gap-2 flex-wrap">
+                    {selectedWord.etymology && (
+                      <div className="md:border-l md:border-[#EFECE4] md:pl-3">
                         <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-semibold">
-                          Частота слова:
+                          Етимологія
                         </p>
-                        <p className="text-xs sm:text-sm font-semibold text-[#1C1917] tabular-nums leading-snug">
-                          {formatOccurrencesUk(
-                            frequencyScope === 'all' ? wordFreqTotal : wordFreqInBook,
-                          )}
+                        <p className="mt-0.5 text-sm sm:text-base text-[#57534E] leading-snug">
+                          {renderEtymologyWithLinks(selectedWord.etymology)}
                         </p>
                       </div>
-
-                      {selectedWord.etymology && (
-                        <div>
-                          <p className="text-[11px] uppercase tracking-wider text-[#78716C] font-semibold">
-                            Етимологія / походження
-                          </p>
-                          <p className="mt-0.5 text-sm sm:text-base text-[#57534E] leading-snug">
-                            {renderEtymologyWithLinks(selectedWord.etymology)}
-                          </p>
-                        </div>
-                      )}
-                    </div>
+                    )}
                   </div>
                 </div>
               ) : (
