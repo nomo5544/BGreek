@@ -47,6 +47,7 @@ import {
   warmOfflineDataCache,
 } from './data/lexicon';
 import {
+  GestureSettings,
   HIGHLIGHT_SWATCHES,
   HighlightColor,
   WordGestureAction,
@@ -82,6 +83,7 @@ interface SavedSessionData {
   selectedStrongCode?: string | null;
   activeVerseForNote?: VerseEntry | null;
   frequencyScope?: FrequencyScope;
+  gestureSettings?: GestureSettings;
 }
 
 function readLastSession(): SavedSessionData {
@@ -367,6 +369,7 @@ export function App() {
             : initialSession.selectedStrongCode ?? null,
         activeVerseForNote,
         frequencyScope,
+        gestureSettings,
       };
       localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
     } catch {}
@@ -382,6 +385,7 @@ export function App() {
     selectedWord,
     activeVerseForNote,
     frequencyScope,
+    gestureSettings,
     initialSession.selectedStrongCode,
   ]);
 
@@ -633,16 +637,38 @@ export function App() {
   }, [hoveredWord]);
 
   useEffect(() => {
-    return () => {
+    const resetTransientGestureState = () => {
       if (longPressTimerRef.current !== null) {
         window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
       }
       if (mouseLongPressTimerRef.current !== null) {
         window.clearTimeout(mouseLongPressTimerRef.current);
+        mouseLongPressTimerRef.current = null;
       }
       if (pendingSingleClickTimerRef.current !== null) {
         window.clearTimeout(pendingSingleClickTimerRef.current);
+        pendingSingleClickTimerRef.current = null;
       }
+      longPressTriggeredRef.current = false;
+      suppressNextWordClickRef.current = false;
+      touchMovedRef.current = false;
+      touchStartRef.current = null;
+      lastTapRef.current = null;
+      mouseHoldStartRef.current = null;
+    };
+
+    window.addEventListener('blur', resetTransientGestureState);
+    window.addEventListener('pagehide', resetTransientGestureState);
+    window.addEventListener('pageshow', resetTransientGestureState);
+    document.addEventListener('visibilitychange', resetTransientGestureState);
+
+    return () => {
+      resetTransientGestureState();
+      window.removeEventListener('blur', resetTransientGestureState);
+      window.removeEventListener('pagehide', resetTransientGestureState);
+      window.removeEventListener('pageshow', resetTransientGestureState);
+      document.removeEventListener('visibilitychange', resetTransientGestureState);
     };
   }, []);
 
@@ -997,6 +1023,8 @@ export function App() {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
+    longPressTriggeredRef.current = false;
+    touchMovedRef.current = false;
     touchStartRef.current = null;
   };
 
