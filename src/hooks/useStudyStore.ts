@@ -1,4 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import {
+  flushDurableSnapshotNow,
+  getLatestSnapshot,
+  hydrateDurableSnapshot,
+  isSliceDirty,
+  readLocalJson,
+  saveDurableSlice,
+  seedSliceFromLocalIfPresent,
+  writeLocalJsonSync,
+} from '../data/persistentState';
 
 export type HighlightColor = 'amber' | 'sage' | 'lapis' | 'rose';
 
@@ -68,6 +78,18 @@ export interface ReaderSettings {
   usePolytonicText: boolean;
 }
 
+export const DEFAULT_HOVER_SETTINGS: HoverSettings = {
+  showStrong: true,
+  showParsing: true,
+  showMeaning: true,
+};
+
+export const DEFAULT_READER_SETTINGS: ReaderSettings = {
+  readingMode: 'verse',
+  fontSizeIndex: 19,
+  usePolytonicText: false,
+};
+
 export const HIGHLIGHT_SWATCHES: Record<
   HighlightColor,
   { label: string; bgClass: string; badgeClass: string; ringClass: string }
@@ -98,7 +120,7 @@ export const HIGHLIGHT_SWATCHES: Record<
   },
 };
 
-const STORAGE_KEYS = {
+export const STUDY_STORAGE_KEYS = {
   highlights: 'bgreek_highlights_v1',
   bookmarks: 'bgreek_bookmarks_v1',
   notes: 'bgreek_notes_v1',
@@ -107,9 +129,6 @@ const STORAGE_KEYS = {
   gestures: 'bgreek_gesture_settings_v1',
   session: 'bgreek_last_session_v1',
 };
-
-const IDB_NAME = 'bgreek_prefs_db';
-const IDB_STORE = 'prefs';
 
 const VALID_GESTURE_ACTIONS: WordGestureAction[] = [
   'dictionary',
@@ -148,287 +167,310 @@ function normalizeGestureSettings(
   };
 }
 
-function gestureSettingsEqual(a: GestureSettings, b: GestureSettings): boolean {
-  return (
-    a.singleClick === b.singleClick &&
-    a.doubleClick === b.doubleClick &&
-    a.longPress === b.longPress &&
-    a.swipe === b.swipe
-  );
+function normalizeHoverSettings(
+  raw: Partial<HoverSettings> | null | undefined,
+): HoverSettings {
+  return {
+    showStrong:
+      typeof raw?.showStrong === 'boolean'
+        ? raw.showStrong
+        : DEFAULT_HOVER_SETTINGS.showStrong,
+    showParsing:
+      typeof raw?.showParsing === 'boolean'
+        ? raw.showParsing
+        : DEFAULT_HOVER_SETTINGS.showParsing,
+    showMeaning:
+      typeof raw?.showMeaning === 'boolean'
+        ? raw.showMeaning
+        : DEFAULT_HOVER_SETTINGS.showMeaning,
+  };
 }
 
-function readStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeStorageSync<T>(key: string, value: T): boolean {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function openPrefsIdb(): Promise<IDBDatabase | null> {
-  return new Promise((resolve) => {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      resolve(null);
-      return;
-    }
-    try {
-      const req = window.indexedDB.open(IDB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(IDB_STORE)) {
-          db.createObjectStore(IDB_STORE);
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-async function readPrefFromIdb<T>(key: string): Promise<T | null> {
-  const db = await openPrefsIdb();
-  if (!db) return null;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(IDB_STORE, 'readonly');
-      const store = tx.objectStore(IDB_STORE);
-      const req = store.get(key);
-      req.onsuccess = () => {
-        db.close();
-        resolve((req.result as T | undefined) ?? null);
-      };
-      req.onerror = () => {
-        db.close();
-        resolve(null);
-      };
-    } catch {
-      db.close();
-      resolve(null);
-    }
-  });
-}
-
-async function writePrefToIdb<T>(key: string, value: T): Promise<void> {
-  const db = await openPrefsIdb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      const store = tx.objectStore(IDB_STORE);
-      store.put(value, key);
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        resolve();
-      };
-      tx.onabort = () => {
-        db.close();
-        resolve();
-      };
-    } catch {
-      db.close();
-      resolve();
-    }
-  });
+function normalizeReaderSettings(
+  raw: Partial<ReaderSettings> | null | undefined,
+): ReaderSettings {
+  return {
+    readingMode: raw?.readingMode === 'paragraph' ? 'paragraph' : 'verse',
+    fontSizeIndex:
+      typeof raw?.fontSizeIndex === 'number' && Number.isFinite(raw.fontSizeIndex)
+        ? raw.fontSizeIndex
+        : DEFAULT_READER_SETTINGS.fontSizeIndex,
+    usePolytonicText:
+      typeof raw?.usePolytonicText === 'boolean'
+        ? raw.usePolytonicText
+        : DEFAULT_READER_SETTINGS.usePolytonicText,
+  };
 }
 
 function readInitialGestureSettings(): GestureSettings {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.gestures);
-    if (raw) {
-      return normalizeGestureSettings(JSON.parse(raw) as Partial<GestureSettings>);
-    }
-  } catch {
-    // Ignore parse error
+  const stored = readLocalJson<Partial<GestureSettings>>(STUDY_STORAGE_KEYS.gestures);
+  if (stored) {
+    const norm = normalizeGestureSettings(stored);
+    seedSliceFromLocalIfPresent('gestureSettings', norm);
+    return norm;
   }
-  try {
-    const sessionRaw = localStorage.getItem(STORAGE_KEYS.session);
-    if (sessionRaw) {
-      const sessionParsed = JSON.parse(sessionRaw) as {
-        gestureSettings?: Partial<GestureSettings>;
-      };
-      if (sessionParsed?.gestureSettings) {
-        return normalizeGestureSettings(sessionParsed.gestureSettings);
-      }
-    }
-  } catch {
-    // Ignore parse error
+  const session = readLocalJson<{ gestureSettings?: Partial<GestureSettings> }>(
+    STUDY_STORAGE_KEYS.session,
+  );
+  if (session?.gestureSettings) {
+    const norm = normalizeGestureSettings(session.gestureSettings);
+    seedSliceFromLocalIfPresent('gestureSettings', norm);
+    return norm;
   }
   return { ...DEFAULT_GESTURE_SETTINGS };
 }
 
 export function useStudyStore() {
-  const [highlights, setHighlights] = useState<Record<string, HighlightItem>>(() =>
-    readStorage(STORAGE_KEYS.highlights, {}),
-  );
+  const [highlights, setHighlights] = useState<Record<string, HighlightItem>>(() => {
+    const stored = readLocalJson<Record<string, HighlightItem>>(
+      STUDY_STORAGE_KEYS.highlights,
+    );
+    if (stored && typeof stored === 'object') {
+      seedSliceFromLocalIfPresent('highlights', stored);
+      return stored;
+    }
+    return {};
+  });
 
-  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(() =>
-    readStorage(STORAGE_KEYS.bookmarks, []),
-  );
+  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(() => {
+    const stored = readLocalJson<BookmarkItem[]>(STUDY_STORAGE_KEYS.bookmarks);
+    if (Array.isArray(stored)) {
+      seedSliceFromLocalIfPresent('bookmarks', stored);
+      return stored;
+    }
+    return [];
+  });
 
-  const [notes, setNotes] = useState<Record<string, NoteItem>>(() =>
-    readStorage(STORAGE_KEYS.notes, {}),
-  );
+  const [notes, setNotes] = useState<Record<string, NoteItem>>(() => {
+    const stored = readLocalJson<Record<string, NoteItem>>(STUDY_STORAGE_KEYS.notes);
+    if (stored && typeof stored === 'object') {
+      seedSliceFromLocalIfPresent('notes', stored);
+      return stored;
+    }
+    return {};
+  });
 
-  const [hoverSettings, setHoverSettings] = useState<HoverSettings>(() =>
-    readStorage(STORAGE_KEYS.hover, {
-      showStrong: true,
-      showParsing: true,
-      showMeaning: true,
-    }),
-  );
+  const [hoverSettings, setHoverSettings] = useState<HoverSettings>(() => {
+    const stored = readLocalJson<Partial<HoverSettings>>(STUDY_STORAGE_KEYS.hover);
+    if (stored && typeof stored === 'object') {
+      const norm = normalizeHoverSettings(stored);
+      seedSliceFromLocalIfPresent('hoverSettings', norm);
+      return norm;
+    }
+    return { ...DEFAULT_HOVER_SETTINGS };
+  });
 
-  const [readerSettings, setReaderSettings] = useState<ReaderSettings>(() =>
-    readStorage(STORAGE_KEYS.reader, {
-      readingMode: 'verse',
-      fontSizeIndex: 19,
-      usePolytonicText: false,
-    }),
-  );
+  const [readerSettings, setReaderSettings] = useState<ReaderSettings>(() => {
+    const stored = readLocalJson<Partial<ReaderSettings>>(STUDY_STORAGE_KEYS.reader);
+    if (stored && typeof stored === 'object') {
+      const norm = normalizeReaderSettings(stored);
+      seedSliceFromLocalIfPresent('readerSettings', norm);
+      return norm;
+    }
+    return { ...DEFAULT_READER_SETTINGS };
+  });
 
   const [gestureSettings, setGestureSettings] = useState<GestureSettings>(() =>
     readInitialGestureSettings(),
   );
 
-  const gestureSettingsRef = useRef<GestureSettings>(gestureSettings);
-  gestureSettingsRef.current = gestureSettings;
-
-  const hasUserChangedGesturesRef = useRef(false);
-
-  useEffect(() => {
-    writeStorageSync(STORAGE_KEYS.highlights, highlights);
-  }, [highlights]);
-
-  useEffect(() => {
-    writeStorageSync(STORAGE_KEYS.bookmarks, bookmarks);
-  }, [bookmarks]);
-
-  useEffect(() => {
-    writeStorageSync(STORAGE_KEYS.notes, notes);
-  }, [notes]);
-
-  useEffect(() => {
-    writeStorageSync(STORAGE_KEYS.hover, hoverSettings);
-  }, [hoverSettings]);
-
-  useEffect(() => {
-    writeStorageSync(STORAGE_KEYS.reader, readerSettings);
-  }, [readerSettings]);
-
-  useEffect(() => {
-    writeStorageSync(STORAGE_KEYS.gestures, gestureSettings);
-    void writePrefToIdb(STORAGE_KEYS.gestures, gestureSettings);
-  }, [gestureSettings]);
-
-  // Durable IDB restore on mount and flush/re-sync on device sleep, close, or wake
+  // Hydrate missing slices from IndexedDB / CacheStorage (without overwriting with defaults)
   useEffect(() => {
     let active = true;
 
-    try {
-      if (navigator.storage && typeof navigator.storage.persist === 'function') {
-        void navigator.storage.persist().catch(() => {});
+    void hydrateDurableSnapshot().then((snapshot) => {
+      if (!active || !snapshot) return;
+
+      if (
+        !isSliceDirty('highlights') &&
+        !readLocalJson(STUDY_STORAGE_KEYS.highlights) &&
+        snapshot.highlights &&
+        typeof snapshot.highlights === 'object'
+      ) {
+        const hl = snapshot.highlights as Record<string, HighlightItem>;
+        writeLocalJsonSync(STUDY_STORAGE_KEYS.highlights, hl);
+        setHighlights(hl);
       }
-    } catch {
-      // Ignore unsupported storage.persist
-    }
 
-    // If localStorage didn't have gestures on startup, try restoring from IndexedDB
-    let hasLocalGestures = false;
-    try {
-      hasLocalGestures = localStorage.getItem(STORAGE_KEYS.gestures) !== null;
-    } catch {
-      hasLocalGestures = false;
-    }
+      if (
+        !isSliceDirty('bookmarks') &&
+        !readLocalJson(STUDY_STORAGE_KEYS.bookmarks) &&
+        Array.isArray(snapshot.bookmarks)
+      ) {
+        const bms = snapshot.bookmarks as BookmarkItem[];
+        writeLocalJsonSync(STUDY_STORAGE_KEYS.bookmarks, bms);
+        setBookmarks(bms);
+      }
 
-    if (!hasLocalGestures) {
-      void readPrefFromIdb<Partial<GestureSettings>>(STORAGE_KEYS.gestures).then(
-        (idbVal) => {
-          if (!active || !idbVal || hasUserChangedGesturesRef.current) return;
-          const restored = normalizeGestureSettings(idbVal);
-          if (!gestureSettingsEqual(restored, gestureSettingsRef.current)) {
-            gestureSettingsRef.current = restored;
-            writeStorageSync(STORAGE_KEYS.gestures, restored);
-            setGestureSettings(restored);
-          }
-        },
-      );
-    }
+      if (
+        !isSliceDirty('notes') &&
+        !readLocalJson(STUDY_STORAGE_KEYS.notes) &&
+        snapshot.notes &&
+        typeof snapshot.notes === 'object'
+      ) {
+        const nt = snapshot.notes as Record<string, NoteItem>;
+        writeLocalJsonSync(STUDY_STORAGE_KEYS.notes, nt);
+        setNotes(nt);
+      }
 
-    const flushGestures = () => {
-      writeStorageSync(STORAGE_KEYS.gestures, gestureSettingsRef.current);
-      void writePrefToIdb(STORAGE_KEYS.gestures, gestureSettingsRef.current);
+      if (
+        !isSliceDirty('hoverSettings') &&
+        !readLocalJson(STUDY_STORAGE_KEYS.hover) &&
+        snapshot.hoverSettings &&
+        typeof snapshot.hoverSettings === 'object'
+      ) {
+        const hs = normalizeHoverSettings(
+          snapshot.hoverSettings as Partial<HoverSettings>,
+        );
+        writeLocalJsonSync(STUDY_STORAGE_KEYS.hover, hs);
+        setHoverSettings(hs);
+      }
+
+      if (
+        !isSliceDirty('readerSettings') &&
+        !readLocalJson(STUDY_STORAGE_KEYS.reader) &&
+        snapshot.readerSettings &&
+        typeof snapshot.readerSettings === 'object'
+      ) {
+        const rs = normalizeReaderSettings(
+          snapshot.readerSettings as Partial<ReaderSettings>,
+        );
+        writeLocalJsonSync(STUDY_STORAGE_KEYS.reader, rs);
+        setReaderSettings(rs);
+      }
+
+      if (
+        !isSliceDirty('gestureSettings') &&
+        !readLocalJson(STUDY_STORAGE_KEYS.gestures) &&
+        snapshot.gestureSettings &&
+        typeof snapshot.gestureSettings === 'object'
+      ) {
+        const gs = normalizeGestureSettings(
+          snapshot.gestureSettings as Partial<GestureSettings>,
+        );
+        writeLocalJsonSync(STUDY_STORAGE_KEYS.gestures, gs);
+        setGestureSettings(gs);
+      }
+    });
+
+    const handleFlush = () => {
+      flushDurableSnapshotNow();
     };
 
-    const syncGesturesFromStorage = () => {
+    const syncLocalFromDurableSnapshot = () => {
+      const snap = getLatestSnapshot();
       try {
-        const raw = localStorage.getItem(STORAGE_KEYS.gestures);
-        if (raw) {
-          const parsed = normalizeGestureSettings(
-            JSON.parse(raw) as Partial<GestureSettings>,
-          );
-          if (!gestureSettingsEqual(parsed, gestureSettingsRef.current)) {
-            gestureSettingsRef.current = parsed;
-            setGestureSettings(parsed);
-          }
-          return;
+        if (
+          snap.highlights !== undefined &&
+          localStorage.getItem(STUDY_STORAGE_KEYS.highlights) === null
+        ) {
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.highlights, snap.highlights);
+        }
+        if (
+          snap.bookmarks !== undefined &&
+          localStorage.getItem(STUDY_STORAGE_KEYS.bookmarks) === null
+        ) {
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.bookmarks, snap.bookmarks);
+        }
+        if (
+          snap.notes !== undefined &&
+          localStorage.getItem(STUDY_STORAGE_KEYS.notes) === null
+        ) {
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.notes, snap.notes);
+        }
+        if (
+          snap.hoverSettings !== undefined &&
+          localStorage.getItem(STUDY_STORAGE_KEYS.hover) === null
+        ) {
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.hover, snap.hoverSettings);
+        }
+        if (
+          snap.readerSettings !== undefined &&
+          localStorage.getItem(STUDY_STORAGE_KEYS.reader) === null
+        ) {
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.reader, snap.readerSettings);
+        }
+        if (
+          snap.gestureSettings !== undefined &&
+          localStorage.getItem(STUDY_STORAGE_KEYS.gestures) === null
+        ) {
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.gestures, snap.gestureSettings);
         }
       } catch {
-        // Ignore parse error
+        // Ignore localStorage quota/access errors
       }
-      // If localStorage was cleared while sleeping, restore from memory/IDB
-      writeStorageSync(STORAGE_KEYS.gestures, gestureSettingsRef.current);
+      flushDurableSnapshotNow();
     };
 
-    const handleVisibilityChange = () => {
+    const handleVisibilityOrWake = () => {
       if (document.visibilityState === 'hidden') {
-        flushGestures();
-      } else if (document.visibilityState === 'visible') {
-        syncGesturesFromStorage();
+        flushDurableSnapshotNow();
+        return;
+      }
+      if (document.visibilityState === 'visible') {
+        syncLocalFromDurableSnapshot();
       }
     };
 
-    const handlePageShow = () => {
-      syncGesturesFromStorage();
-    };
-
-    window.addEventListener('pagehide', flushGestures);
-    window.addEventListener('beforeunload', flushGestures);
-    window.addEventListener('pageshow', handlePageShow);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handleFlush);
+    window.addEventListener('beforeunload', handleFlush);
+    window.addEventListener('pageshow', syncLocalFromDurableSnapshot);
+    document.addEventListener('freeze', handleFlush);
+    document.addEventListener('resume', syncLocalFromDurableSnapshot);
+    document.addEventListener('visibilitychange', handleVisibilityOrWake);
 
     return () => {
       active = false;
-      window.removeEventListener('pagehide', flushGestures);
-      window.removeEventListener('beforeunload', flushGestures);
-      window.removeEventListener('pageshow', handlePageShow);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handleFlush);
+      window.removeEventListener('beforeunload', handleFlush);
+      window.removeEventListener('pageshow', syncLocalFromDurableSnapshot);
+      document.removeEventListener('freeze', handleFlush);
+      document.removeEventListener('resume', syncLocalFromDurableSnapshot);
+      document.removeEventListener('visibilitychange', handleVisibilityOrWake);
     };
   }, []);
+
+  const addBookmark = (payload: Omit<BookmarkItem, 'id' | 'createdAt'>) => {
+    setBookmarks((prev) => {
+      const existsIdx = prev.findIndex(
+        (b) =>
+          b.key === payload.key &&
+          (b.selectedText || '') === (payload.selectedText || ''),
+      );
+      let next: BookmarkItem[];
+      if (existsIdx !== -1) {
+        next = [...prev];
+        next[existsIdx] = {
+          ...next[existsIdx],
+          ...payload,
+        };
+      } else {
+        next = [
+          {
+            ...payload,
+            id: `${payload.key}::${Date.now()}`,
+            createdAt: Date.now(),
+          },
+          ...prev,
+        ];
+      }
+      saveDurableSlice('bookmarks', next, STUDY_STORAGE_KEYS.bookmarks, true);
+      return next;
+    });
+  };
 
   const setVerseHighlight = (
     item: Omit<HighlightItem, 'updatedAt'>,
     alsoBookmark = false,
   ) => {
-    setHighlights((prev) => ({
-      ...prev,
-      [item.key]: { ...item, updatedAt: Date.now() },
-    }));
+    setHighlights((prev) => {
+      const next = {
+        ...prev,
+        [item.key]: { ...item, updatedAt: Date.now() },
+      };
+      saveDurableSlice('highlights', next, STUDY_STORAGE_KEYS.highlights, true);
+      return next;
+    });
     if (alsoBookmark) {
       addBookmark({
         key: item.key,
@@ -447,42 +489,30 @@ export function useStudyStore() {
     setHighlights((prev) => {
       const next = { ...prev };
       delete next[verseKey];
+      saveDurableSlice('highlights', next, STUDY_STORAGE_KEYS.highlights, true);
       return next;
     });
   };
 
-  const addBookmark = (
-    payload: Omit<BookmarkItem, 'id' | 'createdAt'>,
-  ) => {
-    setBookmarks((prev) => {
-      const existsIdx = prev.findIndex(
-        (b) => b.key === payload.key && (b.selectedText || '') === (payload.selectedText || ''),
-      );
-      if (existsIdx !== -1) {
-        const updated = [...prev];
-        updated[existsIdx] = {
-          ...updated[existsIdx],
-          ...payload,
-        };
-        return updated;
-      }
-      return [
-        {
-          ...payload,
-          id: `${payload.key}::${Date.now()}`,
-          createdAt: Date.now(),
-        },
-        ...prev,
-      ];
-    });
-  };
-
   const removeBookmark = (id: string) => {
-    setBookmarks((prev) => prev.filter((b) => b.id !== id));
+    setBookmarks((prev) => {
+      const next = prev.filter((b) => b.id !== id);
+      saveDurableSlice('bookmarks', next, STUDY_STORAGE_KEYS.bookmarks, true);
+      return next;
+    });
   };
 
   const isVerseBookmarked = (verseKey: string) =>
     bookmarks.some((b) => b.key === verseKey);
+
+  const deleteNote = (verseKey: string) => {
+    setNotes((prev) => {
+      const next = { ...prev };
+      delete next[verseKey];
+      saveDurableSlice('notes', next, STUDY_STORAGE_KEYS.notes, true);
+      return next;
+    });
+  };
 
   const saveNote = (payload: Omit<NoteItem, 'updatedAt'>) => {
     const trimmed = payload.content.trim();
@@ -490,16 +520,12 @@ export function useStudyStore() {
       deleteNote(payload.key);
       return;
     }
-    setNotes((prev) => ({
-      ...prev,
-      [payload.key]: { ...payload, content: trimmed, updatedAt: Date.now() },
-    }));
-  };
-
-  const deleteNote = (verseKey: string) => {
     setNotes((prev) => {
-      const next = { ...prev };
-      delete next[verseKey];
+      const next = {
+        ...prev,
+        [payload.key]: { ...payload, content: trimmed, updatedAt: Date.now() },
+      };
+      saveDurableSlice('notes', next, STUDY_STORAGE_KEYS.notes, true);
       return next;
     });
   };
@@ -510,7 +536,7 @@ export function useStudyStore() {
         ...prev,
         [field]: !prev[field],
       };
-      writeStorageSync(STORAGE_KEYS.hover, next);
+      saveDurableSlice('hoverSettings', next, STUDY_STORAGE_KEYS.hover, true);
       return next;
     });
   };
@@ -521,7 +547,7 @@ export function useStudyStore() {
         ...prev,
         readingMode,
       };
-      writeStorageSync(STORAGE_KEYS.reader, next);
+      saveDurableSlice('readerSettings', next, STUDY_STORAGE_KEYS.reader, true);
       return next;
     });
   };
@@ -532,7 +558,7 @@ export function useStudyStore() {
         ...prev,
         fontSizeIndex,
       };
-      writeStorageSync(STORAGE_KEYS.reader, next);
+      saveDurableSlice('readerSettings', next, STUDY_STORAGE_KEYS.reader, true);
       return next;
     });
   };
@@ -543,7 +569,7 @@ export function useStudyStore() {
         ...prev,
         usePolytonicText: !prev.usePolytonicText,
       };
-      writeStorageSync(STORAGE_KEYS.reader, next);
+      saveDurableSlice('readerSettings', next, STUDY_STORAGE_KEYS.reader, true);
       return next;
     });
   };
@@ -552,15 +578,12 @@ export function useStudyStore() {
     gesture: WordGestureType,
     action: WordGestureAction,
   ) => {
-    hasUserChangedGesturesRef.current = true;
     setGestureSettings((prev) => {
       const next = {
         ...prev,
         [gesture]: action,
       };
-      gestureSettingsRef.current = next;
-      writeStorageSync(STORAGE_KEYS.gestures, next);
-      void writePrefToIdb(STORAGE_KEYS.gestures, next);
+      saveDurableSlice('gestureSettings', next, STUDY_STORAGE_KEYS.gestures, true);
       return next;
     });
   };

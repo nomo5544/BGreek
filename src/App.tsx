@@ -55,6 +55,16 @@ import {
   useStudyStore,
 } from './hooks/useStudyStore';
 import {
+  flushDurableSnapshotNow,
+  getLatestSnapshot,
+  hydrateDurableSnapshot,
+  isDurableStateHydrated,
+  isSliceDirty,
+  saveDurableSlice,
+  seedSliceFromLocalIfPresent,
+  writeLocalJsonSync,
+} from './data/persistentState';
+import {
   BottomStudyPanel,
   FrequencyScope,
   StudyPanelTab,
@@ -90,7 +100,11 @@ function readLastSession(): SavedSessionData {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY);
     if (raw) {
-      return JSON.parse(raw) as SavedSessionData;
+      const parsed = JSON.parse(raw) as SavedSessionData;
+      if (parsed && typeof parsed === 'object') {
+        seedSliceFromLocalIfPresent('session', parsed);
+        return parsed;
+      }
     }
   } catch {}
   return {};
@@ -101,16 +115,18 @@ function readSavedScrollY(): number | null {
     const raw = localStorage.getItem(SCROLL_STORAGE_KEY);
     if (raw !== null) {
       const val = Number(raw);
-      if (Number.isFinite(val) && val >= 0) return val;
+      if (Number.isFinite(val) && val >= 0) {
+        seedSliceFromLocalIfPresent('scrollY', val);
+        return val;
+      }
     }
   } catch {}
   return null;
 }
 
-function writeSavedScrollY(y: number) {
-  try {
-    localStorage.setItem(SCROLL_STORAGE_KEY, String(Math.max(0, Math.round(y))));
-  } catch {}
+function writeSavedScrollY(y: number, immediate = false) {
+  const rounded = Math.max(0, Math.round(y));
+  saveDurableSlice('scrollY', rounded, SCROLL_STORAGE_KEY, immediate);
 }
 
 interface SelectionPopupState {
@@ -122,6 +138,10 @@ interface SelectionPopupState {
 
 export function App() {
   const initialSession = useMemo(() => readLastSession(), []);
+  const hasInitialSessionInLs = useMemo(
+    () => Object.keys(initialSession).length > 0,
+    [initialSession],
+  );
 
   const [selectedBook, setSelectedBook] = useState<string>(() => {
     if (
@@ -255,6 +275,7 @@ export function App() {
   const pendingScrollRestoreRef = useRef<number | null>(readSavedScrollY());
   const shouldScrollToHighlightedVerseRef = useRef(false);
   const legacyStrongRestoredRef = useRef(false);
+  const [isSessionHydrated, setIsSessionHydrated] = useState<boolean>(hasInitialSessionInLs);
 
   const {
     highlights,
@@ -350,30 +371,32 @@ export function App() {
     return countWordOccurrences(selectedWord.rawWord, currentBook.name);
   }, [selectedWord, bookTokens, currentBook.name]);
 
-  // Save last session state accurately
+  // Save last session state accurately (skipping mount overwrite until IDB/Cache hydration finishes)
   useEffect(() => {
-    try {
-      const payload: SavedSessionData = {
-        selectedBook,
-        selectedChapter,
-        highlightedVerse,
-        searchQuery,
-        searchStrongCode,
-        searchExactWord,
-        studyPanelOpen,
-        studyTab,
-        selectedWord,
-        selectedStrongCode:
-          selectedWord?.strongs && selectedWord.strongs !== '—'
-            ? selectedWord.strongs
-            : initialSession.selectedStrongCode ?? null,
-        activeVerseForNote,
-        frequencyScope,
-        gestureSettings,
-      };
-      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
-    } catch {}
+    if (!isSessionHydrated) {
+      return;
+    }
+    const payload: SavedSessionData = {
+      selectedBook,
+      selectedChapter,
+      highlightedVerse,
+      searchQuery,
+      searchStrongCode,
+      searchExactWord,
+      studyPanelOpen,
+      studyTab,
+      selectedWord,
+      selectedStrongCode:
+        selectedWord?.strongs && selectedWord.strongs !== '—'
+          ? selectedWord.strongs
+          : initialSession.selectedStrongCode ?? null,
+      activeVerseForNote,
+      frequencyScope,
+      gestureSettings,
+    };
+    saveDurableSlice('session', payload, SESSION_STORAGE_KEY, true);
   }, [
+    isSessionHydrated,
     selectedBook,
     selectedChapter,
     highlightedVerse,
@@ -388,6 +411,117 @@ export function App() {
     gestureSettings,
     initialSession.selectedStrongCode,
   ]);
+
+  // Hydrate last opened place & scroll position from IDB/CacheStorage if localStorage was wiped
+  useEffect(() => {
+    let active = true;
+    let restoreTimer: number | undefined;
+    let restoreRaf: number | undefined;
+
+    void hydrateDurableSnapshot().then((snapshot) => {
+      if (!active) return;
+
+      const restoredSession =
+        !isSliceDirty('session') &&
+        !hasInitialSessionInLs &&
+        snapshot?.session &&
+        typeof snapshot.session === 'object'
+          ? (snapshot.session as SavedSessionData)
+          : null;
+
+      if (restoredSession) {
+        if (
+          typeof restoredSession.selectedBook === 'string' &&
+          BOOKS.some((b) => b.name === restoredSession.selectedBook)
+        ) {
+          setSelectedBook(restoredSession.selectedBook);
+        }
+        if (typeof restoredSession.selectedChapter === 'number') {
+          setSelectedChapter(restoredSession.selectedChapter);
+        }
+        if (
+          typeof restoredSession.highlightedVerse === 'number' ||
+          restoredSession.highlightedVerse === null
+        ) {
+          setHighlightedVerse(restoredSession.highlightedVerse ?? null);
+        }
+        if (typeof restoredSession.searchQuery === 'string') {
+          setSearchQuery(restoredSession.searchQuery);
+        }
+        if (
+          typeof restoredSession.searchStrongCode === 'string' ||
+          restoredSession.searchStrongCode === null
+        ) {
+          setSearchStrongCode(restoredSession.searchStrongCode ?? null);
+        }
+        if (
+          typeof restoredSession.searchExactWord === 'string' ||
+          restoredSession.searchExactWord === null
+        ) {
+          setSearchExactWord(restoredSession.searchExactWord ?? null);
+        }
+        if (typeof restoredSession.studyPanelOpen === 'boolean') {
+          setStudyPanelOpen(restoredSession.studyPanelOpen);
+        }
+        if (
+          restoredSession.studyTab === 'dictionary' ||
+          restoredSession.studyTab === 'bookmarks' ||
+          restoredSession.studyTab === 'notes'
+        ) {
+          setStudyTab(restoredSession.studyTab);
+        }
+        if (
+          restoredSession.selectedWord &&
+          typeof restoredSession.selectedWord === 'object' &&
+          typeof restoredSession.selectedWord.polytonic === 'string'
+        ) {
+          setSelectedWord(restoredSession.selectedWord);
+        }
+        if (
+          restoredSession.activeVerseForNote &&
+          typeof restoredSession.activeVerseForNote === 'object' &&
+          typeof restoredSession.activeVerseForNote.key === 'string'
+        ) {
+          setActiveVerseForNote(restoredSession.activeVerseForNote);
+        }
+        if (restoredSession.frequencyScope === 'book' || restoredSession.frequencyScope === 'all') {
+          setFrequencyScope(restoredSession.frequencyScope);
+        }
+        writeLocalJsonSync(SESSION_STORAGE_KEY, restoredSession);
+      }
+
+      const restoredScrollY =
+        !isSliceDirty('scrollY') &&
+        pendingScrollRestoreRef.current === null &&
+        typeof snapshot?.scrollY === 'number' &&
+        Number.isFinite(snapshot.scrollY) &&
+        snapshot.scrollY > 0
+          ? snapshot.scrollY
+          : null;
+
+      if (restoredScrollY !== null) {
+        hasRestoredScrollRef.current = false;
+        writeLocalJsonSync(SCROLL_STORAGE_KEY, restoredScrollY);
+        restoreRaf = window.requestAnimationFrame(() => {
+          window.scrollTo({ top: restoredScrollY, behavior: 'auto' });
+          restoreTimer = window.setTimeout(() => {
+            window.scrollTo({ top: restoredScrollY, behavior: 'auto' });
+            hasRestoredScrollRef.current = true;
+          }, 160);
+        });
+      } else if (pendingScrollRestoreRef.current === null) {
+        hasRestoredScrollRef.current = true;
+      }
+
+      setIsSessionHydrated(true);
+    });
+
+    return () => {
+      active = false;
+      if (restoreRaf) window.cancelAnimationFrame(restoreRaf);
+      if (restoreTimer) window.clearTimeout(restoreTimer);
+    };
+  }, [hasInitialSessionInLs]);
 
   // Backward-compatible fallback if an older session saved only selectedStrongCode
   useEffect(() => {
@@ -554,7 +688,7 @@ export function App() {
           pendingScrollRestoreRef.current = null;
         }, 90);
       });
-    } else {
+    } else if (targetY !== null || isDurableStateHydrated()) {
       rafId = window.requestAnimationFrame(() => {
         hasRestoredScrollRef.current = true;
         pendingScrollRestoreRef.current = null;
@@ -572,19 +706,45 @@ export function App() {
 
     const handleImmediateSave = () => {
       if (!hasRestoredScrollRef.current) return;
-      writeSavedScrollY(window.scrollY);
+      writeSavedScrollY(window.scrollY, true);
+      flushDurableSnapshotNow();
     };
 
-    const handleVisibilityChange = () => {
+    const syncSessionAndScrollFromDurable = () => {
+      const snap = getLatestSnapshot();
+      try {
+        if (snap.session && localStorage.getItem(SESSION_STORAGE_KEY) === null) {
+          writeLocalJsonSync(SESSION_STORAGE_KEY, snap.session);
+        }
+        if (
+          typeof snap.scrollY === 'number' &&
+          localStorage.getItem(SCROLL_STORAGE_KEY) === null
+        ) {
+          writeLocalJsonSync(SCROLL_STORAGE_KEY, snap.scrollY);
+        }
+      } catch {
+        // Ignore localStorage access errors
+      }
+      flushDurableSnapshotNow();
+    };
+
+    const handleVisibilityOrWake = () => {
       if (document.visibilityState === 'hidden') {
         handleImmediateSave();
+        return;
+      }
+      if (document.visibilityState === 'visible') {
+        syncSessionAndScrollFromDurable();
       }
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('pagehide', handleImmediateSave);
     window.addEventListener('beforeunload', handleImmediateSave);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pageshow', syncSessionAndScrollFromDurable);
+    document.addEventListener('freeze', handleImmediateSave);
+    document.addEventListener('resume', syncSessionAndScrollFromDurable);
+    document.addEventListener('visibilitychange', handleVisibilityOrWake);
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
@@ -593,7 +753,10 @@ export function App() {
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('pagehide', handleImmediateSave);
       window.removeEventListener('beforeunload', handleImmediateSave);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pageshow', syncSessionAndScrollFromDurable);
+      document.removeEventListener('freeze', handleImmediateSave);
+      document.removeEventListener('resume', syncSessionAndScrollFromDurable);
+      document.removeEventListener('visibilitychange', handleVisibilityOrWake);
     };
   }, []);
 
