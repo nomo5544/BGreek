@@ -464,51 +464,53 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                         )}
                       </div>
 
-                      <span className="text-xs text-[#57534E] tabular-nums whitespace-nowrap">
-                        Частота:{' '}
-                        <strong className="font-semibold text-[#1C1917]">
-                          {formatOccurrencesUk(
-                            frequencyScope === 'all' ? wordFreqTotal : wordFreqInBook,
-                          )}
-                        </strong>
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <span className="text-xs text-[#57534E] tabular-nums whitespace-nowrap">
+                          Частота:{' '}
+                          <strong className="font-semibold text-[#1C1917]">
+                            {formatOccurrencesUk(
+                              frequencyScope === 'all' ? wordFreqTotal : wordFreqInBook,
+                            )}
+                          </strong>
+                        </span>
 
-                      <div
-                        role="group"
-                        aria-label="Діапазон і пошук у тексті"
-                        className="flex flex-wrap items-center gap-1.5 shrink-0"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onFrequencyScopeChange('book')}
-                          className={`px-2 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                            frequencyScope === 'book'
-                              ? 'border-[#357657] bg-[#357657]/12 text-[#357657]'
-                              : 'border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE]'
-                          }`}
+                        <div
+                          role="group"
+                          aria-label="Діапазон і пошук у тексті"
+                          className="flex flex-wrap items-center gap-1.5"
                         >
-                          {currentBookNameUk}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onFrequencyScopeChange('all')}
-                          className={`px-2 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                            frequencyScope === 'all'
-                              ? 'border-[#357657] bg-[#357657]/12 text-[#357657]'
-                              : 'border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE]'
-                          }`}
-                        >
-                          Весь текст
-                        </button>
-                        {selectedWord.lemma && (
                           <button
                             type="button"
-                            onClick={() => onSearchInBible(selectedWord)}
-                            className="px-2 py-1 text-xs font-medium rounded-md border border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#357657] hover:text-[#357657] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            onClick={() => onFrequencyScopeChange('book')}
+                            className={`px-2 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              frequencyScope === 'book'
+                                ? 'border-[#357657] bg-[#357657]/12 text-[#357657]'
+                                : 'border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE]'
+                            }`}
                           >
-                            Знайти в тексті
+                            {currentBookNameUk}
                           </button>
-                        )}
+                          <button
+                            type="button"
+                            onClick={() => onFrequencyScopeChange('all')}
+                            className={`px-2 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              frequencyScope === 'all'
+                                ? 'border-[#357657] bg-[#357657]/12 text-[#357657]'
+                                : 'border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#D6CEBE]'
+                            }`}
+                          >
+                            Весь текст
+                          </button>
+                          {selectedWord.lemma && (
+                            <button
+                              type="button"
+                              onClick={() => onSearchInBible(selectedWord)}
+                              className="px-2 py-1 text-xs font-medium rounded-md border border-[#E7E2D8] bg-[#FBF9F5] text-[#292524] hover:border-[#357657] hover:text-[#357657] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              Знайти в тексті
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
 
