@@ -68,10 +68,10 @@ export interface GestureSettings {
 }
 
 export const DEFAULT_GESTURE_SETTINGS: GestureSettings = {
-  singleClick: 'none',
-  doubleClick: 'bookmarkMenu',
+  singleClick: 'hover',
+  doubleClick: 'dictionary',
   longPress: 'bookmarkMenu',
-  swipe: 'dictionary',
+  swipe: 'bookmarkMenu',
 };
 
 export interface ReaderSettings {
@@ -84,8 +84,8 @@ export const FONT_MIN = 16;
 export const FONT_MAX = 34;
 
 export const DEFAULT_HOVER_SETTINGS: HoverSettings = {
-  showStrong: true,
-  showParsing: true,
+  showStrong: false,
+  showParsing: false,
   showMeaning: true,
 };
 

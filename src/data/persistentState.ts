@@ -123,8 +123,8 @@ function writeCompactCookieSync(snapshot: DurableStateSnapshot): void {
       | undefined;
     if (hs && typeof hs === 'object') {
       payload.h = [
-        hs.showStrong === false ? 0 : 1,
-        hs.showParsing === false ? 0 : 1,
+        hs.showStrong === true ? 1 : 0,
+        hs.showParsing === true ? 1 : 0,
         hs.showMeaning === false ? 0 : 1,
       ];
     }
@@ -139,10 +139,10 @@ function writeCompactCookieSync(snapshot: DurableStateSnapshot): void {
       | undefined;
     if (gs && typeof gs === 'object') {
       payload.g = [
-        GESTURE_CODE_MAP[gs.singleClick || 'none'] ?? 'n',
-        GESTURE_CODE_MAP[gs.doubleClick || 'bookmarkMenu'] ?? 'b',
+        GESTURE_CODE_MAP[gs.singleClick || 'hover'] ?? 'h',
+        GESTURE_CODE_MAP[gs.doubleClick || 'dictionary'] ?? 'd',
         GESTURE_CODE_MAP[gs.longPress || 'bookmarkMenu'] ?? 'b',
-        GESTURE_CODE_MAP[gs.swipe || 'dictionary'] ?? 'd',
+        GESTURE_CODE_MAP[gs.swipe || 'bookmarkMenu'] ?? 'b',
       ];
     }
 
@@ -209,10 +209,10 @@ function snapshotFromCompactCookie(): DurableStateSnapshot | null {
   }
   if (Array.isArray(c.g) && c.g.length === 4) {
     snap.gestureSettings = {
-      singleClick: CODE_GESTURE_MAP[c.g[0]] ?? 'none',
-      doubleClick: CODE_GESTURE_MAP[c.g[1]] ?? 'bookmarkMenu',
+      singleClick: CODE_GESTURE_MAP[c.g[0]] ?? 'hover',
+      doubleClick: CODE_GESTURE_MAP[c.g[1]] ?? 'dictionary',
       longPress: CODE_GESTURE_MAP[c.g[2]] ?? 'bookmarkMenu',
-      swipe: CODE_GESTURE_MAP[c.g[3]] ?? 'dictionary',
+      swipe: CODE_GESTURE_MAP[c.g[3]] ?? 'bookmarkMenu',
     };
   }
   if (Array.isArray(c.s) && c.s.length >= 4) {
