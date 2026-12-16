@@ -47,6 +47,8 @@ import {
   warmOfflineDataCache,
 } from './data/lexicon';
 import {
+  FONT_MAX,
+  FONT_MIN,
   GestureSettings,
   HIGHLIGHT_SWATCHES,
   HighlightColor,
@@ -60,6 +62,8 @@ import {
   hydrateDurableSnapshot,
   isDurableStateHydrated,
   isSliceDirty,
+  readSyncFallbackSlice,
+  recheckDurableStoresOnWake,
   saveDurableSlice,
   seedSliceFromLocalIfPresent,
   writeLocalJsonSync,
@@ -75,8 +79,6 @@ import {
   PWAInstallButton,
 } from './components/PWAComponents';
 
-const FONT_MIN = 14;
-const FONT_MAX = 32;
 const SESSION_STORAGE_KEY = 'bgreek_last_session_v1';
 const SCROLL_STORAGE_KEY = 'bgreek_scroll_y_v1';
 
@@ -96,18 +98,24 @@ interface SavedSessionData {
   gestureSettings?: GestureSettings;
 }
 
-function readLastSession(): SavedSessionData {
+function readLastSession(): { data: SavedSessionData; fromPrimaryLs: boolean } {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as SavedSessionData;
       if (parsed && typeof parsed === 'object') {
         seedSliceFromLocalIfPresent('session', parsed);
-        return parsed;
+        return { data: parsed, fromPrimaryLs: true };
       }
     }
   } catch {}
-  return {};
+  const fallback = readSyncFallbackSlice('session');
+  if (fallback && typeof fallback === 'object') {
+    const parsed = fallback as SavedSessionData;
+    seedSliceFromLocalIfPresent('session', parsed);
+    return { data: parsed, fromPrimaryLs: false };
+  }
+  return { data: {}, fromPrimaryLs: false };
 }
 
 function readSavedScrollY(): number | null {
@@ -121,6 +129,11 @@ function readSavedScrollY(): number | null {
       }
     }
   } catch {}
+  const fallback = readSyncFallbackSlice('scrollY');
+  if (typeof fallback === 'number' && Number.isFinite(fallback) && fallback >= 0) {
+    seedSliceFromLocalIfPresent('scrollY', fallback);
+    return fallback;
+  }
   return null;
 }
 
@@ -137,11 +150,9 @@ interface SelectionPopupState {
 }
 
 export function App() {
-  const initialSession = useMemo(() => readLastSession(), []);
-  const hasInitialSessionInLs = useMemo(
-    () => Object.keys(initialSession).length > 0,
-    [initialSession],
-  );
+  const initialSessionResult = useMemo(() => readLastSession(), []);
+  const initialSession = initialSessionResult.data;
+  const hasInitialSessionInLs = initialSessionResult.fromPrimaryLs;
 
   const [selectedBook, setSelectedBook] = useState<string>(() => {
     if (
@@ -705,13 +716,13 @@ export function App() {
     };
 
     const handleImmediateSave = () => {
-      if (!hasRestoredScrollRef.current) return;
-      writeSavedScrollY(window.scrollY, true);
+      if (hasRestoredScrollRef.current) {
+        writeSavedScrollY(window.scrollY, true);
+      }
       flushDurableSnapshotNow();
     };
 
-    const syncSessionAndScrollFromDurable = () => {
-      const snap = getLatestSnapshot();
+    const applySessionAndScrollFromSnap = (snap: ReturnType<typeof getLatestSnapshot>) => {
       try {
         if (snap.session && localStorage.getItem(SESSION_STORAGE_KEY) === null) {
           writeLocalJsonSync(SESSION_STORAGE_KEY, snap.session);
@@ -725,7 +736,16 @@ export function App() {
       } catch {
         // Ignore localStorage access errors
       }
-      flushDurableSnapshotNow();
+    };
+
+    const syncSessionAndScrollFromDurable = () => {
+      applySessionAndScrollFromSnap(getLatestSnapshot());
+      void recheckDurableStoresOnWake().then((rechecked) => {
+        if (rechecked) {
+          applySessionAndScrollFromSnap(rechecked);
+        }
+        flushDurableSnapshotNow();
+      });
     };
 
     const handleVisibilityOrWake = () => {
@@ -742,6 +762,7 @@ export function App() {
     window.addEventListener('pagehide', handleImmediateSave);
     window.addEventListener('beforeunload', handleImmediateSave);
     window.addEventListener('pageshow', syncSessionAndScrollFromDurable);
+    window.addEventListener('focus', syncSessionAndScrollFromDurable);
     document.addEventListener('freeze', handleImmediateSave);
     document.addEventListener('resume', syncSessionAndScrollFromDurable);
     document.addEventListener('visibilitychange', handleVisibilityOrWake);
@@ -754,6 +775,7 @@ export function App() {
       window.removeEventListener('pagehide', handleImmediateSave);
       window.removeEventListener('beforeunload', handleImmediateSave);
       window.removeEventListener('pageshow', syncSessionAndScrollFromDurable);
+      window.removeEventListener('focus', syncSessionAndScrollFromDurable);
       document.removeEventListener('freeze', handleImmediateSave);
       document.removeEventListener('resume', syncSessionAndScrollFromDurable);
       document.removeEventListener('visibilitychange', handleVisibilityOrWake);

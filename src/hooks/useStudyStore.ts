@@ -5,6 +5,8 @@ import {
   hydrateDurableSnapshot,
   isSliceDirty,
   readLocalJson,
+  readSyncFallbackSlice,
+  recheckDurableStoresOnWake,
   saveDurableSlice,
   seedSliceFromLocalIfPresent,
   writeLocalJsonSync,
@@ -78,6 +80,9 @@ export interface ReaderSettings {
   usePolytonicText: boolean;
 }
 
+export const FONT_MIN = 16;
+export const FONT_MAX = 34;
+
 export const DEFAULT_HOVER_SETTINGS: HoverSettings = {
   showStrong: true,
   showParsing: true,
@@ -85,9 +90,9 @@ export const DEFAULT_HOVER_SETTINGS: HoverSettings = {
 };
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
-  readingMode: 'verse',
-  fontSizeIndex: 19,
-  usePolytonicText: false,
+  readingMode: 'paragraph',
+  fontSizeIndex: 21,
+  usePolytonicText: true,
 };
 
 export const HIGHLIGHT_SWATCHES: Record<
@@ -186,14 +191,21 @@ function normalizeHoverSettings(
   };
 }
 
+function clampFontSize(val: number): number {
+  return Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(val)));
+}
+
 function normalizeReaderSettings(
   raw: Partial<ReaderSettings> | null | undefined,
 ): ReaderSettings {
   return {
-    readingMode: raw?.readingMode === 'paragraph' ? 'paragraph' : 'verse',
+    readingMode:
+      raw?.readingMode === 'verse' || raw?.readingMode === 'paragraph'
+        ? raw.readingMode
+        : DEFAULT_READER_SETTINGS.readingMode,
     fontSizeIndex:
       typeof raw?.fontSizeIndex === 'number' && Number.isFinite(raw.fontSizeIndex)
-        ? raw.fontSizeIndex
+        ? clampFontSize(raw.fontSizeIndex)
         : DEFAULT_READER_SETTINGS.fontSizeIndex,
     usePolytonicText:
       typeof raw?.usePolytonicText === 'boolean'
@@ -207,6 +219,13 @@ function readInitialGestureSettings(): GestureSettings {
   if (stored) {
     const norm = normalizeGestureSettings(stored);
     seedSliceFromLocalIfPresent('gestureSettings', norm);
+    return norm;
+  }
+  const fallback = readSyncFallbackSlice('gestureSettings');
+  if (fallback && typeof fallback === 'object') {
+    const norm = normalizeGestureSettings(fallback as Partial<GestureSettings>);
+    seedSliceFromLocalIfPresent('gestureSettings', norm);
+    writeLocalJsonSync(STUDY_STORAGE_KEYS.gestures, norm);
     return norm;
   }
   const session = readLocalJson<{ gestureSettings?: Partial<GestureSettings> }>(
@@ -229,6 +248,13 @@ export function useStudyStore() {
       seedSliceFromLocalIfPresent('highlights', stored);
       return stored;
     }
+    const fallback = readSyncFallbackSlice('highlights');
+    if (fallback && typeof fallback === 'object') {
+      const hl = fallback as Record<string, HighlightItem>;
+      seedSliceFromLocalIfPresent('highlights', hl);
+      writeLocalJsonSync(STUDY_STORAGE_KEYS.highlights, hl);
+      return hl;
+    }
     return {};
   });
 
@@ -238,6 +264,13 @@ export function useStudyStore() {
       seedSliceFromLocalIfPresent('bookmarks', stored);
       return stored;
     }
+    const fallback = readSyncFallbackSlice('bookmarks');
+    if (Array.isArray(fallback)) {
+      const bms = fallback as BookmarkItem[];
+      seedSliceFromLocalIfPresent('bookmarks', bms);
+      writeLocalJsonSync(STUDY_STORAGE_KEYS.bookmarks, bms);
+      return bms;
+    }
     return [];
   });
 
@@ -246,6 +279,13 @@ export function useStudyStore() {
     if (stored && typeof stored === 'object') {
       seedSliceFromLocalIfPresent('notes', stored);
       return stored;
+    }
+    const fallback = readSyncFallbackSlice('notes');
+    if (fallback && typeof fallback === 'object') {
+      const nt = fallback as Record<string, NoteItem>;
+      seedSliceFromLocalIfPresent('notes', nt);
+      writeLocalJsonSync(STUDY_STORAGE_KEYS.notes, nt);
+      return nt;
     }
     return {};
   });
@@ -257,6 +297,13 @@ export function useStudyStore() {
       seedSliceFromLocalIfPresent('hoverSettings', norm);
       return norm;
     }
+    const fallback = readSyncFallbackSlice('hoverSettings');
+    if (fallback && typeof fallback === 'object') {
+      const norm = normalizeHoverSettings(fallback as Partial<HoverSettings>);
+      seedSliceFromLocalIfPresent('hoverSettings', norm);
+      writeLocalJsonSync(STUDY_STORAGE_KEYS.hover, norm);
+      return norm;
+    }
     return { ...DEFAULT_HOVER_SETTINGS };
   });
 
@@ -265,6 +312,13 @@ export function useStudyStore() {
     if (stored && typeof stored === 'object') {
       const norm = normalizeReaderSettings(stored);
       seedSliceFromLocalIfPresent('readerSettings', norm);
+      return norm;
+    }
+    const fallback = readSyncFallbackSlice('readerSettings');
+    if (fallback && typeof fallback === 'object') {
+      const norm = normalizeReaderSettings(fallback as Partial<ReaderSettings>);
+      seedSliceFromLocalIfPresent('readerSettings', norm);
+      writeLocalJsonSync(STUDY_STORAGE_KEYS.reader, norm);
       return norm;
     }
     return { ...DEFAULT_READER_SETTINGS };
@@ -357,49 +411,75 @@ export function useStudyStore() {
       flushDurableSnapshotNow();
     };
 
-    const syncLocalFromDurableSnapshot = () => {
-      const snap = getLatestSnapshot();
+    const applySnapToLocalAndState = (snap: ReturnType<typeof getLatestSnapshot>) => {
       try {
         if (
           snap.highlights !== undefined &&
           localStorage.getItem(STUDY_STORAGE_KEYS.highlights) === null
         ) {
-          writeLocalJsonSync(STUDY_STORAGE_KEYS.highlights, snap.highlights);
+          const hl = snap.highlights as Record<string, HighlightItem>;
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.highlights, hl);
+          if (active) setHighlights(hl);
         }
         if (
           snap.bookmarks !== undefined &&
           localStorage.getItem(STUDY_STORAGE_KEYS.bookmarks) === null
         ) {
-          writeLocalJsonSync(STUDY_STORAGE_KEYS.bookmarks, snap.bookmarks);
+          const bms = snap.bookmarks as BookmarkItem[];
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.bookmarks, bms);
+          if (active) setBookmarks(bms);
         }
         if (
           snap.notes !== undefined &&
           localStorage.getItem(STUDY_STORAGE_KEYS.notes) === null
         ) {
-          writeLocalJsonSync(STUDY_STORAGE_KEYS.notes, snap.notes);
+          const nt = snap.notes as Record<string, NoteItem>;
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.notes, nt);
+          if (active) setNotes(nt);
         }
         if (
           snap.hoverSettings !== undefined &&
           localStorage.getItem(STUDY_STORAGE_KEYS.hover) === null
         ) {
-          writeLocalJsonSync(STUDY_STORAGE_KEYS.hover, snap.hoverSettings);
+          const hs = normalizeHoverSettings(
+            snap.hoverSettings as Partial<HoverSettings>,
+          );
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.hover, hs);
+          if (active) setHoverSettings(hs);
         }
         if (
           snap.readerSettings !== undefined &&
           localStorage.getItem(STUDY_STORAGE_KEYS.reader) === null
         ) {
-          writeLocalJsonSync(STUDY_STORAGE_KEYS.reader, snap.readerSettings);
+          const rs = normalizeReaderSettings(
+            snap.readerSettings as Partial<ReaderSettings>,
+          );
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.reader, rs);
+          if (active) setReaderSettings(rs);
         }
         if (
           snap.gestureSettings !== undefined &&
           localStorage.getItem(STUDY_STORAGE_KEYS.gestures) === null
         ) {
-          writeLocalJsonSync(STUDY_STORAGE_KEYS.gestures, snap.gestureSettings);
+          const gs = normalizeGestureSettings(
+            snap.gestureSettings as Partial<GestureSettings>,
+          );
+          writeLocalJsonSync(STUDY_STORAGE_KEYS.gestures, gs);
+          if (active) setGestureSettings(gs);
         }
       } catch {
         // Ignore localStorage quota/access errors
       }
-      flushDurableSnapshotNow();
+    };
+
+    const syncLocalFromDurableSnapshot = () => {
+      const snap = getLatestSnapshot();
+      applySnapToLocalAndState(snap);
+      void recheckDurableStoresOnWake().then((rechecked) => {
+        if (!active || !rechecked) return;
+        applySnapToLocalAndState(rechecked);
+        flushDurableSnapshotNow();
+      });
     };
 
     const handleVisibilityOrWake = () => {
@@ -415,6 +495,7 @@ export function useStudyStore() {
     window.addEventListener('pagehide', handleFlush);
     window.addEventListener('beforeunload', handleFlush);
     window.addEventListener('pageshow', syncLocalFromDurableSnapshot);
+    window.addEventListener('focus', syncLocalFromDurableSnapshot);
     document.addEventListener('freeze', handleFlush);
     document.addEventListener('resume', syncLocalFromDurableSnapshot);
     document.addEventListener('visibilitychange', handleVisibilityOrWake);
@@ -424,6 +505,7 @@ export function useStudyStore() {
       window.removeEventListener('pagehide', handleFlush);
       window.removeEventListener('beforeunload', handleFlush);
       window.removeEventListener('pageshow', syncLocalFromDurableSnapshot);
+      window.removeEventListener('focus', syncLocalFromDurableSnapshot);
       document.removeEventListener('freeze', handleFlush);
       document.removeEventListener('resume', syncLocalFromDurableSnapshot);
       document.removeEventListener('visibilitychange', handleVisibilityOrWake);
@@ -553,10 +635,11 @@ export function useStudyStore() {
   };
 
   const setFontSizeIndex = (fontSizeIndex: number) => {
+    const clamped = clampFontSize(fontSizeIndex);
     setReaderSettings((prev) => {
       const next = {
         ...prev,
-        fontSizeIndex,
+        fontSizeIndex: clamped,
       };
       saveDurableSlice('readerSettings', next, STUDY_STORAGE_KEYS.reader, true);
       return next;
