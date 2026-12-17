@@ -1788,13 +1788,13 @@ export function App() {
             {settingsMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full mt-2 w-[min(calc(100vw-24px),304px)] rounded-md border border-[#D6CEBE] bg-[#FBF9F5] shadow-xl p-3.5 z-50 space-y-3.5 max-h-[85vh] overflow-y-auto"
+                className="absolute right-0 top-full mt-2 w-[min(calc(100vw-24px),304px)] rounded-md border border-[#D6CEBE] bg-[#FBF9F5] shadow-xl p-3 z-50 space-y-2.5 max-h-[85vh] overflow-y-auto"
               >
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-widest text-[#78716C] mb-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-widest text-[#78716C] mb-1.5">
                     Підказка при наведенні
                   </p>
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <label className="flex items-center justify-between gap-2 text-xs text-[#1C1917] cursor-pointer">
                       <span>Номер Стронга</span>
                       <input
@@ -1825,7 +1825,7 @@ export function App() {
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-[#E7E2D8] space-y-2.5">
+                <div className="pt-2.5 border-t border-[#E7E2D8] space-y-1.5">
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-[#78716C]">
                     Дії та жести по слову
                   </p>
@@ -1851,7 +1851,7 @@ export function App() {
                           )
                         }
                         aria-label={gestureLabel}
-                        className="w-[102px] shrink-0 text-xs px-2 py-1 rounded border border-[#D6CEBE] bg-white text-[#1C1917] focus:outline-none focus:border-[#357657] cursor-pointer"
+                        className="w-[102px] shrink-0 text-xs px-2 py-0.5 rounded border border-[#D6CEBE] bg-white text-[#1C1917] focus:outline-none focus:border-[#357657] cursor-pointer"
                       >
                         <option value="dictionary">Словник</option>
                         <option value="bookmarkMenu">Закладки</option>
@@ -1862,7 +1862,7 @@ export function App() {
                   ))}
                 </div>
 
-                <div className="pt-3 border-t border-[#E7E2D8] space-y-3">
+                <div className="pt-2.5 border-t border-[#E7E2D8] space-y-2">
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-[#78716C]">
                     Текст і розділ
                   </p>
@@ -1876,7 +1876,7 @@ export function App() {
                     />
                   </label>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <p className="text-[11px] text-[#78716C]">Формат читання</p>
                     <div
                       role="group"
@@ -1886,7 +1886,7 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => setReadingMode('verse')}
-                        className={`px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`px-2.5 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
                           readingMode === 'verse'
                             ? 'bg-white text-[#1C1917] shadow-2xs'
                             : 'text-[#57534E] hover:text-[#1C1917]'
@@ -1897,7 +1897,7 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => setReadingMode('paragraph')}
-                        className={`px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`px-2.5 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
                           readingMode === 'paragraph'
                             ? 'bg-white text-[#1C1917] shadow-2xs'
                             : 'text-[#57534E] hover:text-[#1C1917]'
@@ -1908,7 +1908,7 @@ export function App() {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <div className="flex items-center justify-between text-xs text-[#78716C]">
                       <span>Розмір шрифту тексту</span>
                       <span className="font-semibold tabular-nums text-[#1C1917]">{fontSizeIndex}px</span>
@@ -1924,7 +1924,7 @@ export function App() {
                     />
                   </div>
 
-                  <div className="hidden md:block space-y-1.5">
+                  <div className="hidden md:block space-y-1">
                     <p className="text-[11px] text-[#78716C]">Положення панелі</p>
                     <div
                       role="group"
@@ -1933,19 +1933,8 @@ export function App() {
                     >
                       <button
                         type="button"
-                        onClick={() => setStudyPanelPosition('right')}
-                        className={`px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
-                          studyPanelPosition === 'right'
-                            ? 'bg-white text-[#1C1917] shadow-2xs'
-                            : 'text-[#57534E] hover:text-[#1C1917]'
-                        }`}
-                      >
-                        Праворуч
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => setStudyPanelPosition('bottom')}
-                        className={`px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`px-2.5 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
                           studyPanelPosition === 'bottom'
                             ? 'bg-white text-[#1C1917] shadow-2xs'
                             : 'text-[#57534E] hover:text-[#1C1917]'
@@ -1953,18 +1942,29 @@ export function App() {
                       >
                         Знизу
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setStudyPanelPosition('right')}
+                        className={`px-2.5 py-1 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                          studyPanelPosition === 'right'
+                            ? 'bg-white text-[#1C1917] shadow-2xs'
+                            : 'text-[#57534E] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        Праворуч
+                      </button>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-[#E7E2D8] space-y-2">
+                <div className="pt-2.5 border-t border-[#E7E2D8] space-y-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       setSettingsMenuOpen(false);
                       setAboutModalOpen(true);
                     }}
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-md border border-[#E7E2D8] bg-white text-[#1C1917] hover:bg-[#F1EDE4] transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md border border-[#E7E2D8] bg-white text-[#1C1917] hover:bg-[#F1EDE4] transition-colors cursor-pointer"
                   >
                     <Info className="w-3.5 h-3.5" />
                     <span>Про програму</span>
@@ -2078,12 +2078,14 @@ export function App() {
           onTouchMove={handleReadingTouchMove}
           onTouchEnd={handleReadingTouchEnd}
           onTouchCancel={handleReadingTouchCancel}
-          className="flex-1 min-w-0 px-4 sm:px-6 py-8 lg:py-10"
+          className={`flex-1 min-w-0 px-4 sm:px-6 ${
+            studyPanelPosition === 'right' ? 'lg:px-8 xl:px-10 ' : ''
+          }py-8 lg:py-10`}
         >
           <div
             className={`w-full mx-auto ${
               studyPanelPosition === 'right'
-                ? 'md:max-w-3xl'
+                ? 'md:max-w-4xl lg:max-w-5xl xl:max-w-6xl'
                 : 'md:w-[70%]'
             }`}
           >
