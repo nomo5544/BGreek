@@ -73,6 +73,8 @@ import {
   FrequencyScope,
   StudyPanelTab,
 } from './components/BottomStudyPanel';
+import { RightStudyPanel } from './components/RightStudyPanel';
+import { useStudyPanelLocalState } from './components/studyPanelUtils';
 import { WordHoverCard } from './components/WordHoverCard';
 import {
   PWAFirstLoadBanner,
@@ -306,10 +308,26 @@ export function App() {
     setReadingMode,
     setFontSizeIndex,
     togglePolytonicText,
+    setStudyPanelPosition,
     setGestureAction,
   } = useStudyStore();
 
-  const { readingMode, fontSizeIndex, usePolytonicText } = readerSettings;
+  const {
+    readingMode,
+    fontSizeIndex,
+    usePolytonicText,
+    studyPanelPosition,
+  } = readerSettings;
+
+  const [noteFocusTrigger, setNoteFocusTrigger] = useState(0);
+  const {
+    dictSearch,
+    setDictSearch,
+    colorFilter,
+    setColorFilter,
+    noteDraft,
+    setNoteDraft,
+  } = useStudyPanelLocalState(activeVerseForNote, notes);
 
   const currentBook = useMemo(
     () => getBookInfo(selectedBook) ?? BOOKS[0],
@@ -1392,12 +1410,6 @@ export function App() {
     window.location.reload();
   };
 
-  const handleCopyChapter = () => {
-    const header = `${currentBook.nameUk} (${currentBook.name}) ${selectedChapter}`;
-    const body = verses.map((v) => `${v.verse} ${v.text}`).join('\n');
-    handleCopyText(`${header}\n\n${body}`, 'chapter');
-  };
-
   const getWordAnalysis = (verse: VerseEntry, rawWord: string, wordIdx: number): WordAnalysis => {
     const cvKey = `${verse.chapter}:${verse.verse}`;
     const tuple = bookTokens[cvKey]?.[wordIdx];
@@ -1776,7 +1788,7 @@ export function App() {
             {settingsMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full mt-2 w-[min(calc(100vw-24px),360px)] rounded-md border border-[#D6CEBE] bg-[#FBF9F5] shadow-xl p-4 z-50 space-y-4 max-h-[85vh] overflow-y-auto"
+                className="absolute right-0 top-full mt-2 w-[min(calc(100vw-24px),304px)] rounded-md border border-[#D6CEBE] bg-[#FBF9F5] shadow-xl p-3.5 z-50 space-y-3.5 max-h-[85vh] overflow-y-auto"
               >
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-[#78716C] mb-2">
@@ -1839,10 +1851,10 @@ export function App() {
                           )
                         }
                         aria-label={gestureLabel}
-                        className="w-[148px] shrink-0 text-xs px-2 py-1 rounded border border-[#D6CEBE] bg-white text-[#1C1917] focus:outline-none focus:border-[#357657] cursor-pointer"
+                        className="w-[102px] shrink-0 text-xs px-2 py-1 rounded border border-[#D6CEBE] bg-white text-[#1C1917] focus:outline-none focus:border-[#357657] cursor-pointer"
                       >
                         <option value="dictionary">Словник</option>
-                        <option value="bookmarkMenu">Закладки / Примітки</option>
+                        <option value="bookmarkMenu">Закладки</option>
                         <option value="hover">Ховер</option>
                         <option value="none">Без дії</option>
                       </select>
@@ -1912,26 +1924,37 @@ export function App() {
                     />
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleCopyChapter();
-                      setSettingsMenuOpen(false);
-                    }}
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-md border border-[#E7E2D8] bg-white text-[#1C1917] hover:bg-[#F1EDE4] transition-colors cursor-pointer"
-                  >
-                    {copiedKey === 'chapter' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[#357657]" />
-                        <span>Розділ скопійовано</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Копіювати весь розділ</span>
-                      </>
-                    )}
-                  </button>
+                  <div className="hidden md:block space-y-1.5">
+                    <p className="text-[11px] text-[#78716C]">Положення панелі</p>
+                    <div
+                      role="group"
+                      aria-label="Положення панелі"
+                      className="grid grid-cols-2 gap-1 p-0.5 bg-[#F1EDE4] rounded-md border border-[#E7E2D8]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setStudyPanelPosition('right')}
+                        className={`px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                          studyPanelPosition === 'right'
+                            ? 'bg-white text-[#1C1917] shadow-2xs'
+                            : 'text-[#57534E] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        Праворуч
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStudyPanelPosition('bottom')}
+                        className={`px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                          studyPanelPosition === 'bottom'
+                            ? 'bg-white text-[#1C1917] shadow-2xs'
+                            : 'text-[#57534E] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        Знизу
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="pt-3 border-t border-[#E7E2D8] space-y-2">
@@ -2057,7 +2080,13 @@ export function App() {
           onTouchCancel={handleReadingTouchCancel}
           className="flex-1 min-w-0 px-4 sm:px-6 py-8 lg:py-10"
         >
-          <div className="w-full md:w-[70%] mx-auto">
+          <div
+            className={`w-full mx-auto ${
+              studyPanelPosition === 'right'
+                ? 'md:max-w-3xl'
+                : 'md:w-[70%]'
+            }`}
+          >
             <PWAFirstLoadBanner />
 
             {isSearching ? (
@@ -2264,6 +2293,7 @@ export function App() {
                                     setActiveVerseForNote(v);
                                     setStudyTab('notes');
                                     setStudyPanelOpen(true);
+                                    setNoteFocusTrigger((n) => n + 1);
                                   }}
                                   className="mt-2 inline-flex items-start gap-1.5 text-left text-xs text-[#44403C] bg-[#FBF9F5]/90 border border-[#E7E2D8] rounded-md px-2.5 py-1.5 hover:border-[#D6CEBE] cursor-pointer"
                                 >
@@ -2329,6 +2359,7 @@ export function App() {
                                   setActiveVerseForNote(v);
                                   setStudyTab('notes');
                                   setStudyPanelOpen(true);
+                                  setNoteFocusTrigger((n) => n + 1);
                                 }}
                                 title="Додати або змінити примітку"
                                 aria-label="Примітка до вірша"
@@ -2516,6 +2547,49 @@ export function App() {
             )}
           </div>
         </main>
+
+        {/* Right Study Sidebar (Tablets md+ & Desktop when panelPosition === 'right') */}
+        <RightStudyPanel
+          activeTab={studyTab}
+          onTabChange={setStudyTab}
+          panelPosition={studyPanelPosition}
+          selectedWord={selectedWord}
+          strongsDict={strongsDict}
+          onSelectStrongCode={handleSelectStrongCode}
+          onSearchInBible={(word) => {
+            setSearchQuery(word.lemma || word.polytonic || word.rawWord);
+            if (word.strongs && word.strongs !== '—') {
+              setSearchStrongCode(word.strongs);
+              setSearchExactWord(null);
+            } else {
+              setSearchStrongCode(null);
+              setSearchExactWord(word.rawWord);
+            }
+            writeSavedScrollY(0);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          currentBookNameUk={currentBook.nameUk}
+          wordFreqTotal={wordFreqTotal}
+          wordFreqInBook={wordFreqInBook}
+          frequencyScope={frequencyScope}
+          onFrequencyScopeChange={setFrequencyScope}
+          highlights={highlights}
+          bookmarks={bookmarks}
+          notes={notes}
+          activeVerseForNote={activeVerseForNote}
+          onJumpToVerse={(book, ch, v) => navigateTo(book, ch, v)}
+          onRemoveHighlight={removeVerseHighlight}
+          onRemoveBookmark={removeBookmark}
+          onSaveNote={saveNote}
+          onDeleteNote={deleteNote}
+          dictSearch={dictSearch}
+          onDictSearchChange={setDictSearch}
+          colorFilter={colorFilter}
+          onColorFilterChange={setColorFilter}
+          noteDraft={noteDraft}
+          onNoteDraftChange={setNoteDraft}
+          noteFocusTrigger={noteFocusTrigger}
+        />
       </div>
 
       {/* Floating Selection & Touch/Context Toolbar */}
@@ -2611,6 +2685,7 @@ export function App() {
               window.getSelection()?.removeAllRanges();
               setStudyTab('notes');
               setStudyPanelOpen(true);
+              setNoteFocusTrigger((n) => n + 1);
             }}
             className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#292524] hover:bg-[#EFECE4] rounded cursor-pointer whitespace-nowrap"
           >
@@ -2627,12 +2702,13 @@ export function App() {
         settings={hoverSettings}
       />
 
-      {/* Docked Bottom Study Panel: Dictionary tab + Bookmarks/Highlights + Notes */}
+      {/* Docked Bottom Study Panel (Mobile always; Tablet & Desktop when panelPosition === 'bottom') */}
       <BottomStudyPanel
         activeTab={studyTab}
         onTabChange={setStudyTab}
         isOpen={studyPanelOpen}
         onToggleOpen={() => setStudyPanelOpen((v) => !v)}
+        panelPosition={studyPanelPosition}
         selectedWord={selectedWord}
         strongsDict={strongsDict}
         onSelectStrongCode={handleSelectStrongCode}
@@ -2662,6 +2738,12 @@ export function App() {
         onRemoveBookmark={removeBookmark}
         onSaveNote={saveNote}
         onDeleteNote={deleteNote}
+        dictSearch={dictSearch}
+        onDictSearchChange={setDictSearch}
+        colorFilter={colorFilter}
+        onColorFilterChange={setColorFilter}
+        noteDraft={noteDraft}
+        onNoteDraftChange={setNoteDraft}
       />
 
       {/* About Program Modal */}

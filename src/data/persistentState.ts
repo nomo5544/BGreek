@@ -23,7 +23,7 @@ export type SliceKey = Exclude<keyof DurableStateSnapshot, 'updatedAt'>;
 
 interface CompactPrefsCookie {
   t: number;
-  r?: ['p' | 'v', number, 0 | 1];
+  r?: ['p' | 'v', number, 0 | 1, ('r' | 'b')?];
   h?: [0 | 1, 0 | 1, 0 | 1];
   g?: [string, string, string, string];
   s?: [string, number, number | null, number];
@@ -106,7 +106,12 @@ function writeCompactCookieSync(snapshot: DurableStateSnapshot): void {
     };
 
     const rs = snapshot.readerSettings as
-      | { readingMode?: string; fontSizeIndex?: number; usePolytonicText?: boolean }
+      | {
+          readingMode?: string;
+          fontSizeIndex?: number;
+          usePolytonicText?: boolean;
+          studyPanelPosition?: string;
+        }
       | undefined;
     if (rs && typeof rs === 'object') {
       payload.r = [
@@ -115,6 +120,7 @@ function writeCompactCookieSync(snapshot: DurableStateSnapshot): void {
           ? Math.round(rs.fontSizeIndex)
           : 21,
         rs.usePolytonicText === false ? 0 : 1,
+        rs.studyPanelPosition === 'bottom' ? 'b' : 'r',
       ];
     }
 
@@ -193,11 +199,12 @@ function snapshotFromCompactCookie(): DurableStateSnapshot | null {
   if (!c) return null;
   const snap: DurableStateSnapshot = { updatedAt: c.t };
 
-  if (Array.isArray(c.r) && c.r.length === 3) {
+  if (Array.isArray(c.r) && c.r.length >= 3) {
     snap.readerSettings = {
       readingMode: c.r[0] === 'v' ? 'verse' : 'paragraph',
       fontSizeIndex: c.r[1],
       usePolytonicText: c.r[2] === 1,
+      studyPanelPosition: c.r[3] === 'b' ? 'bottom' : 'right',
     };
   }
   if (Array.isArray(c.h) && c.h.length === 3) {

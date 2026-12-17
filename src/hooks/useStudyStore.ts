@@ -56,6 +56,7 @@ export interface HoverSettings {
 }
 
 export type ReadingMode = 'verse' | 'paragraph';
+export type StudyPanelPosition = 'right' | 'bottom';
 
 export type WordGestureType = 'singleClick' | 'doubleClick' | 'longPress' | 'swipe';
 export type WordGestureAction = 'dictionary' | 'bookmarkMenu' | 'hover' | 'none';
@@ -78,6 +79,7 @@ export interface ReaderSettings {
   readingMode: ReadingMode;
   fontSizeIndex: number;
   usePolytonicText: boolean;
+  studyPanelPosition: StudyPanelPosition;
 }
 
 export const FONT_MIN = 16;
@@ -93,6 +95,7 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   readingMode: 'paragraph',
   fontSizeIndex: 21,
   usePolytonicText: true,
+  studyPanelPosition: 'right',
 };
 
 export const HIGHLIGHT_SWATCHES: Record<
@@ -211,6 +214,10 @@ function normalizeReaderSettings(
       typeof raw?.usePolytonicText === 'boolean'
         ? raw.usePolytonicText
         : DEFAULT_READER_SETTINGS.usePolytonicText,
+    studyPanelPosition:
+      raw?.studyPanelPosition === 'right' || raw?.studyPanelPosition === 'bottom'
+        ? raw.studyPanelPosition
+        : DEFAULT_READER_SETTINGS.studyPanelPosition,
   };
 }
 
@@ -657,6 +664,17 @@ export function useStudyStore() {
     });
   };
 
+  const setStudyPanelPosition = (studyPanelPosition: StudyPanelPosition) => {
+    setReaderSettings((prev) => {
+      const next = {
+        ...prev,
+        studyPanelPosition,
+      };
+      saveDurableSlice('readerSettings', next, STUDY_STORAGE_KEYS.reader, true);
+      return next;
+    });
+  };
+
   const setGestureAction = (
     gesture: WordGestureType,
     action: WordGestureAction,
@@ -689,6 +707,7 @@ export function useStudyStore() {
     setReadingMode,
     setFontSizeIndex,
     togglePolytonicText,
+    setStudyPanelPosition,
     setGestureAction,
   };
 }

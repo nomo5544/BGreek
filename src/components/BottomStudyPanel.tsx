@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   BookMarked,
   BookOpen,
@@ -9,67 +9,34 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { searchStrongsEntries } from '../data/lexicon';
 import {
-  StrongsEntry,
-  WordAnalysis,
-  lookupStrongByCode,
-  searchStrongsEntries,
-} from '../data/lexicon';
-import { translateEtymologyUk } from '../data/etymologyUk';
-import {
-  BookmarkItem,
   HIGHLIGHT_SWATCHES,
   HighlightColor,
-  HighlightItem,
-  NoteItem,
+  StudyPanelPosition,
 } from '../hooks/useStudyStore';
+import {
+  FrequencyScope,
+  StudyPanelSharedProps,
+  StudyPanelTab,
+  formatOccurrencesUk,
+  renderEtymologyWithLinks,
+} from './studyPanelUtils';
 
-export type StudyPanelTab = 'dictionary' | 'bookmarks' | 'notes';
+export type { StudyPanelTab, FrequencyScope };
 
-export type FrequencyScope = 'all' | 'book';
-
-function formatOccurrencesUk(count: number | null): string {
-  if (count === null) return '...';
-  return `${count.toLocaleString('uk-UA')} р`;
-}
-
-interface BottomStudyPanelProps {
+interface BottomStudyPanelProps extends StudyPanelSharedProps {
   activeTab: StudyPanelTab;
   onTabChange: (tab: StudyPanelTab) => void;
   isOpen: boolean;
   onToggleOpen: () => void;
-  selectedWord: WordAnalysis | null;
-  strongsDict: Record<string, StrongsEntry> | null;
-  onSelectStrongCode: (code: string) => void;
-  onSearchInBible: (word: WordAnalysis) => void;
-  currentBookNameUk: string;
-  wordFreqTotal: number | null;
-  wordFreqInBook: number | null;
-  frequencyScope: FrequencyScope;
-  onFrequencyScopeChange: (scope: FrequencyScope) => void;
-  highlights: Record<string, HighlightItem>;
-  bookmarks: BookmarkItem[];
-  notes: Record<string, NoteItem>;
-  activeVerseForNote: {
-    key: string;
-    book: string;
-    bookUk: string;
-    chapter: number;
-    verse: number;
-    text: string;
-  } | null;
-  onJumpToVerse: (book: string, chapter: number, verse: number) => void;
-  onRemoveHighlight: (verseKey: string) => void;
-  onRemoveBookmark: (id: string) => void;
-  onSaveNote: (payload: {
-    key: string;
-    book: string;
-    bookUk: string;
-    chapter: number;
-    verse: number;
-    content: string;
-  }) => void;
-  onDeleteNote: (verseKey: string) => void;
+  panelPosition: StudyPanelPosition;
+  dictSearch: string;
+  onDictSearchChange: (value: string) => void;
+  colorFilter: HighlightColor | 'all';
+  onColorFilterChange: (value: HighlightColor | 'all') => void;
+  noteDraft: string;
+  onNoteDraftChange: (value: string) => void;
 }
 
 export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
@@ -77,6 +44,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
   onTabChange,
   isOpen,
   onToggleOpen,
+  panelPosition,
   selectedWord,
   strongsDict,
   onSelectStrongCode,
@@ -95,54 +63,15 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
   onRemoveBookmark,
   onSaveNote,
   onDeleteNote,
+  dictSearch,
+  onDictSearchChange,
+  colorFilter,
+  onColorFilterChange,
+  noteDraft,
+  onNoteDraftChange,
 }) => {
-  const [dictSearch, setDictSearch] = useState(() => {
-    try {
-      return localStorage.getItem('bgreek_dict_search_v1') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [colorFilter, setColorFilter] = useState<HighlightColor | 'all'>(() => {
-    try {
-      const saved = localStorage.getItem('bgreek_color_filter_v1');
-      if (saved === 'all' || saved === 'amber' || saved === 'sage' || saved === 'lapis' || saved === 'rose') {
-        return saved;
-      }
-    } catch {}
-    return 'all';
-  });
-  const [noteDraft, setNoteDraft] = useState('');
   const panelScrollRef = useRef<HTMLDivElement>(null);
   const hasRestoredPanelScrollRef = useRef(false);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('bgreek_dict_search_v1', dictSearch);
-    } catch {}
-  }, [dictSearch]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('bgreek_color_filter_v1', colorFilter);
-    } catch {}
-  }, [colorFilter]);
-
-  useEffect(() => {
-    if (activeVerseForNote) {
-      try {
-        const draftRaw = localStorage.getItem('bgreek_note_draft_v1');
-        if (draftRaw) {
-          const parsed = JSON.parse(draftRaw) as { key?: string; content?: string };
-          if (parsed.key === activeVerseForNote.key && typeof parsed.content === 'string') {
-            setNoteDraft(parsed.content);
-            return;
-          }
-        }
-      } catch {}
-      setNoteDraft(notes[activeVerseForNote.key]?.content ?? '');
-    }
-  }, [activeVerseForNote, notes]);
 
   useEffect(() => {
     if (!isOpen || !panelScrollRef.current) return;
@@ -183,36 +112,15 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
     [notes],
   );
 
-  const renderEtymologyWithLinks = (etym: string) => {
-    const translated = translateEtymologyUk(etym);
-    const parts = translated.split(/(G\d{1,4})/g);
-    return parts.map((part, idx) => {
-      if (/^G\d{1,4}$/.test(part)) {
-        const hit = lookupStrongByCode(part, strongsDict);
-        if (hit) {
-          return (
-            <button
-              key={`${part}-${idx}`}
-              type="button"
-              onClick={() => onSelectStrongCode(hit.code)}
-              className="text-[#357657] font-semibold hover:underline cursor-pointer mx-0.5"
-            >
-              {part}
-            </button>
-          );
-        }
-      }
-      return <span key={idx}>{part}</span>;
-    });
-  };
-
   const totalSavedCount = bookmarks.length + Object.keys(highlights).length;
   const totalNotesCount = Object.keys(notes).length;
 
   return (
     <section
       aria-label="Панель словника, закладок та приміток"
-      className="sticky bottom-0 z-20 bg-[#F7F4EE] border-t border-[#D6CEBE] shadow-[0_-4px_20px_rgba(28,25,23,0.06)]"
+      className={`${
+        panelPosition === 'bottom' ? '' : 'md:hidden '
+      }sticky bottom-0 z-20 bg-[#F7F4EE] border-t border-[#D6CEBE] shadow-[0_-4px_20px_rgba(28,25,23,0.06)]`}
     >
       {/* Bottom Tab Header Bar */}
       <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-11 flex items-center justify-between gap-2 sm:gap-3 border-b border-[#E7E2D8]">
@@ -289,7 +197,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
             <input
               type="search"
               value={dictSearch}
-              onChange={(e) => setDictSearch(e.target.value)}
+              onChange={(e) => onDictSearchChange(e.target.value)}
               placeholder="Пошук у словнику (G26, αγαπη, любов)..."
               aria-label="Пошук у словнику"
               className="w-full h-9 pl-9 pr-8 py-1.5 text-sm bg-white border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#357657]"
@@ -297,7 +205,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
             {dictSearch && (
               <button
                 type="button"
-                onClick={() => setDictSearch('')}
+                onClick={() => onDictSearchChange('')}
                 aria-label="Очистити пошук словника"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
               >
@@ -312,7 +220,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
           <div className="flex items-center gap-1 sm:gap-1.5 flex-1 min-w-0 overflow-x-auto mx-1 sm:mx-2">
             <button
               type="button"
-              onClick={() => setColorFilter('all')}
+              onClick={() => onColorFilterChange('all')}
               className={`px-2 sm:px-2.5 py-1 text-xs rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 colorFilter === 'all'
                   ? 'bg-white border-[#357657] text-[#357657] font-medium'
@@ -325,7 +233,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
               <button
                 key={colorKey}
                 type="button"
-                onClick={() => setColorFilter(colorKey)}
+                onClick={() => onColorFilterChange(colorKey)}
                 title={HIGHLIGHT_SWATCHES[colorKey].label}
                 aria-label={HIGHLIGHT_SWATCHES[colorKey].label}
                 className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 text-xs rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
@@ -386,14 +294,14 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                   <input
                     type="search"
                     value={dictSearch}
-                    onChange={(e) => setDictSearch(e.target.value)}
+                    onChange={(e) => onDictSearchChange(e.target.value)}
                     placeholder="Пошук у словнику (G26, αγαπη, любов)..."
                     className="w-full h-9 pl-9 pr-8 py-1.5 text-sm bg-white border border-[#E7E2D8] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#357657]"
                   />
                   {dictSearch && (
                     <button
                       type="button"
-                      onClick={() => setDictSearch('')}
+                      onClick={() => onDictSearchChange('')}
                       aria-label="Очистити пошук словника"
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
                     >
@@ -416,7 +324,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                         type="button"
                         onClick={() => {
                           onSelectStrongCode(code);
-                          setDictSearch('');
+                          onDictSearchChange('');
                         }}
                         className="w-full text-left px-3 py-2 hover:bg-[#F7F4EE] transition-colors flex items-baseline justify-between gap-3 cursor-pointer"
                       >
@@ -543,7 +451,11 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                           Етимологія
                         </p>
                         <p className="mt-0.5 text-sm sm:text-base text-[#57534E] leading-snug">
-                          {renderEtymologyWithLinks(selectedWord.etymology)}
+                          {renderEtymologyWithLinks(
+                            selectedWord.etymology,
+                            strongsDict,
+                            onSelectStrongCode,
+                          )}
                         </p>
                       </div>
                     )}
@@ -693,7 +605,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                             type="button"
                             onClick={() => {
                               onDeleteNote(activeVerseForNote.key);
-                              setNoteDraft('');
+                              onNoteDraftChange('');
                               try {
                                 localStorage.removeItem('bgreek_note_draft_v1');
                               } catch {}
@@ -728,7 +640,7 @@ export const BottomStudyPanel: React.FC<BottomStudyPanelProps> = ({
                       value={noteDraft}
                       onChange={(e) => {
                         const val = e.target.value;
-                        setNoteDraft(val);
+                        onNoteDraftChange(val);
                         try {
                           localStorage.setItem(
                             'bgreek_note_draft_v1',
